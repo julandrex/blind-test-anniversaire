@@ -161,7 +161,7 @@ async function refresh() {
 function render() {
   if (st.current_q !== cdFrom) showCountdown(0);
   document.getElementById("miniQr").hidden = st.status !== "question" && st.status !== "reveal";
-  const k = JSON.stringify([st.status, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, !!lyr?.lines]);
+  const k = JSON.stringify([st.status, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines]);
   document.getElementById("badge").textContent =
     st.status === "lobby" ? "Inscriptions ouvertes" : st.status === "finished" ? "Terminé" : `Question ${st.current_q} / ${st.total_q}`;
   if (k === key) return updateLive();
@@ -289,6 +289,8 @@ function renderImageQuestion(q, reveal) {
 
 function renderKaraoke() {
   const q = st.question;
+  // Image de la série enregistrée dans la base en priorité, sinon la pochette envoyée par la page animateur.
+  const cover = q.cover || lyr.cover;
   view.innerHTML = `
     <div class="rv pop">
       <div>
@@ -300,7 +302,7 @@ function renderKaraoke() {
       </div>
       <div class="karaoke ${lyr.lines ? "" : "nolines"}">
         <div class="khead">
-          ${lyr.cover ? `<img class="kcover" src="${esc(lyr.cover)}" alt="Pochette de ${esc(lyr.title)}">` : ""}
+          ${cover ? `<img class="kcover" src="${esc(cover)}" alt="Image de ${esc(lyr.title)}">` : ""}
           <div><div class="kt">${esc(lyr.title)}</div><div class="ka">${esc(lyr.artist)}</div></div>
         </div>
         ${lyr.lines
