@@ -7,11 +7,11 @@
 <title>Blind Test – Écran</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261128a">
+<link rel="stylesheet" href="style.css?v=20261128b">
 <style>
   /* Page à projeter sur la TV : jamais de titre de chanson ni de bonne réponse avant la révélation. */
   html { font-size: clamp(14px, 1.35vw, 26px); }
-  main { min-height: 100vh; display: flex; flex-direction: column; padding: 2.2rem 3rem; }
+  main { min-height: 100vh; display: flex; flex-direction: column; padding: 2.2rem 3rem 1rem; }
   header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
   header .brand { font-size: 1.6rem; }
   /* Petit QR code en coin pendant la partie, pour les retardataires */
@@ -69,7 +69,8 @@
   .kcover { width: 7rem; height: 7rem; flex: none; object-fit: cover; border-radius: .7rem; box-shadow: 0 .4rem 1.4rem rgba(0,0,0,.45); }
   /* Sans paroles : la pochette prend toute la place */
   .karaoke.nolines .khead { flex-direction: column; text-align: center; margin: 0; }
-  .karaoke.nolines .kcover { width: min(24rem, 100%); height: auto; aspect-ratio: 1; border-radius: 1rem; }
+  /* Pochette carrée, affiche ou photo de série : affichée entière, à ses propres proportions */
+  .karaoke.nolines .kcover { width: auto; height: auto; max-width: 100%; max-height: 21rem; aspect-ratio: auto; object-fit: contain; border-radius: 1rem; }
   .klines { height: 19rem; overflow: hidden; position: relative;
             mask-image: linear-gradient(transparent, #000 18%, #000 78%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 78%, transparent); }
   .klines .track { transition: transform .45s cubic-bezier(.2,.8,.2,1); }
@@ -115,7 +116,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=20261128a"></script>
+<script src="config.js?v=20261128b"></script>
 <script>
 const SHAPES = ["▲", "◆", "●", "■"];
 const view = document.getElementById("view");

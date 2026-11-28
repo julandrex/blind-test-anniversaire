@@ -272,10 +272,11 @@ window.BTSpotify = (() => {
     return { synced, none, failed, total: rows.length };
   }
 
-  // Pochette : l'image de la question si elle en a une (ex. photo de la série), sinon celle de l'album,
-  // via le service public de Spotify, sans connexion (image 640 px si possible).
+  // Pochette : l'image de révélation ou celle de la question si elle en a une (ex. photo de la série),
+  // sinon celle de l'album, via le service public de Spotify, sans connexion (image 640 px si possible).
   function fetchCover(q) {
-    if (q.image_url || !q.spotify_url) return Promise.resolve(q.image_url || null);
+    const own = q.cover_url || q.image_url;
+    if (own || !q.spotify_url) return Promise.resolve(own || null);
     if (!coverCache[q.id]) coverCache[q.id] = (async () => {
       try {
         const r = await fetch("https://open.spotify.com/oembed?url=" + encodeURIComponent("https://open.spotify.com/track/" + trackId(q)));
