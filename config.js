@@ -25,6 +25,21 @@ window.askLabel = (kind) => ({
 
 window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// Empêche l'écran de se mettre en veille tant que la page est ouverte (téléphones des invités, écran TV, animateur).
+// Le navigateur relâche ce verrou quand la page passe en arrière-plan : on le redemande au retour,
+// et au premier toucher (certains navigateurs l'exigent).
+(() => {
+  if (!("wakeLock" in navigator)) return;
+  let lock = null;
+  const keep = async () => {
+    if (document.hidden || (lock && !lock.released)) return;
+    try { lock = await navigator.wakeLock.request("screen"); } catch {}
+  };
+  document.addEventListener("visibilitychange", keep);
+  ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, keep, { passive: true }));
+  keep();
+})();
+
 // Rafraîchit `refresh` à chaque changement de la partie (temps réel) + filet de sécurité par polling.
 window.watchGame = (refresh, pollMs) => {
   quizDb.channel("game").on("postgres_changes", { event: "*", schema: "public", table: "game" }, () => refresh()).subscribe();
