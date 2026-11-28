@@ -98,6 +98,13 @@
   .tile .b { transform: rotateY(180deg); background-repeat: no-repeat; }
   @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
   /* Décompte avant la question suivante */
+  /* Petite pique quand une ou deux personnes se trompent, en haut au centre pendant quelques secondes */
+  #tease { position: fixed; top: .8rem; left: 50%; z-index: 7; max-width: min(46rem, 52vw); transform: translateX(-50%);
+           padding: .7rem 1.4rem; border-radius: 1.2rem; background: #ffcf3f; color: #2a1650; box-shadow: 0 .5rem 1.6rem rgba(0,0,0,.45);
+           font-size: 1.35rem; font-weight: 800; line-height: 1.25; text-align: center; animation: teaseIn .5s cubic-bezier(.2,.9,.3,1.3); }
+  #tease[hidden] { display: none; }
+  @keyframes teaseIn { from { transform: translateX(-50%) translateY(-140%) rotate(-3deg); } }
+  @media (prefers-reduced-motion: reduce) { #tease { animation: none; } }
   #countdown { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: var(--bg); }
   #countdown[hidden] { display: none; }
   #countdown b { font-size: 16rem; font-weight: 800; line-height: 1; color: var(--accent2); }
@@ -113,6 +120,7 @@
   <div id="view"><p class="center muted">Chargement…</p></div>
 </main>
 <div id="countdown" hidden><b id="cdNum"></b></div>
+<div id="tease" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -158,8 +166,52 @@ async function refresh() {
   render();
 }
 
+// ---------- Petite pique à la révélation ----------
+// La base ne donne les prénoms que si une ou deux personnes se sont trompées. Phrase choisie selon la question
+// (la même à chaque rechargement), affichée une seule fois par question, quelques secondes après la révélation.
+const TEASE_ONE = [
+  "Sérieusement {X} ? Tu savais pas ça ?",
+  "{X}, on va faire comme si on n'avait rien vu…",
+  "Allô {X} ? Ici la Terre, tu nous reçois ?",
+  "{X}, c'était pourtant écrit en gros !",
+  "Même le chat de la voisine avait trouvé, {X}…",
+  "{X}, t'étais aux toilettes pendant la chanson ?",
+  "Respire {X}, ça arrive aux meilleurs… enfin, surtout à toi.",
+  "{X}, on t'offre un coton-tige ?",
+  "Oups {X}… On ne le dira à personne. Ah si, à tout le monde.",
+  "{X}, tu l'as fait exprès pour nous faire rire, avoue.",
+];
+const TEASE_TWO = [
+  "Sérieusement {X} ? Vous saviez pas ça ?",
+  "{X}, on va faire comme si on n'avait rien vu…",
+  "Allô {X} ? Ici la Terre, vous nous recevez ?",
+  "{X}, c'était pourtant écrit en gros !",
+  "Même le chat de la voisine avait trouvé, {X}…",
+  "{X}, vous étiez aux toilettes ensemble ?",
+  "{X} : le club des oreilles en vacances.",
+  "{X}, vous vous êtes copiés dessus ou quoi ?",
+  "Oups {X}… On ne le dira à personne. Ah si, à tout le monde.",
+  "{X}, vous l'avez fait exprès pour nous faire rire, avouez.",
+];
+let teasedQ = null, teaseTimer = null;
+function tease() {
+  const box = document.getElementById("tease");
+  if (st.status !== "reveal") { clearTimeout(teaseTimer); box.hidden = true; teasedQ = null; return; }
+  if (teasedQ === st.current_q || !st.wrong?.length) return;
+  teasedQ = st.current_q;
+  const names = st.wrong.map((n) => `<u>${esc(n)}</u>`), list = names.length === 2 ? TEASE_TWO : TEASE_ONE;
+  const phrase = list[(st.question?.id || st.current_q) % list.length];
+  clearTimeout(teaseTimer);
+  teaseTimer = setTimeout(() => {
+    box.innerHTML = esc(phrase).replace("{X}", names.join(" et "));
+    box.hidden = false;
+    teaseTimer = setTimeout(() => box.hidden = true, 8000);
+  }, 1200);
+}
+
 function render() {
   if (st.current_q !== cdFrom) showCountdown(0);
+  tease();
   document.getElementById("miniQr").hidden = st.status !== "question" && st.status !== "reveal";
   const k = JSON.stringify([st.status, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines]);
   document.getElementById("badge").textContent =
