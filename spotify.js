@@ -211,30 +211,39 @@ window.BTSpotify = (() => {
       track_name: q.track_title.replace(/\s*\(.*?\)/g, ""),
       artist_name: q.track_artist.split(/\s*(?:&|,|feat\.?)\s*/i)[0],
     });
-    // D'abord la correspondance exacte de LRCLIB (titre + artiste + durée Spotify à 2 s près) :
-    // elle départage deux chansons du même nom (ex. « Maman » 2015 et « maman » 2025 de Louane).
+    // Candidats : la correspondance exacte de LRCLIB (titre + artiste + durée Spotify à 2 s près), qui départage
+    // deux chansons du même nom (« Maman » 2015 et « maman » 2025 de Louane), puis les résultats de la recherche.
     const dur = await trackDuration(q);
+    let exact = null, list = null;
     if (dur) {
-      try {
-        const r = await fetch("https://lrclib.net/api/get?" + params + "&duration=" + Math.round(dur));
-        const lines = r.ok ? parseLrc((await r.json()).syncedLyrics || "") : null;
-        if (lines) {
-          await rpc?.("admin_lyrics_put", { p_track_id: trackId(q), p_lines: lines });
-          return { ...res, lines, found: true };
-        }
-      } catch {}
+      try { const r = await fetch("https://lrclib.net/api/get?" + params + "&duration=" + Math.round(dur)); if (r.ok) exact = await r.json(); } catch {}
     }
-    let list = null;
     for (let i = 0; i < 3 && !list; i++) {
       try { const r = await fetch("https://lrclib.net/api/search?" + params); if (r.ok) list = await r.json(); } catch {}
       if (!list) await sleep(1500);
     }
-    if (!list) return res; // service indisponible : on ne conclut rien pour cette chanson
+    if (!list && !exact) return res; // service indisponible : on ne conclut rien pour cette chanson
     res.found = true;
     // Une version dont la durée s'écarte de plus de 10 s de celle de Spotify serait décalée : mieux vaut aucune parole.
-    const synced = list.filter((x) => x.syncedLyrics && (!dur || Math.abs(x.duration - dur) <= 10));
-    if (dur) synced.sort((a, b) => Math.abs(a.duration - dur) - Math.abs(b.duration - dur));
-    if (synced[0]) res.lines = parseLrc(synced[0].syncedLyrics);
+    const cands = [exact, ...(list || [])]
+      .filter((x) => x?.syncedLyrics && (!dur || Math.abs(x.duration - dur) <= 10))
+      .map((x) => ({ x, lines: parseLrc(x.syncedLyrics) })).filter((c) => c.lines);
+    let best = cands[0];
+    if (dur && cands.length) {
+      const end = (c) => c.lines[c.lines.length - 1].t;
+      // Sans correspondance exacte : la version dont la durée est la plus proche.
+      if (best.x !== exact) best = cands.slice().sort((a, b) => Math.abs(a.x.duration - dur) - Math.abs(b.x.duration - dur))[0];
+      // Certaines fiches portent la bonne durée mais les paroles d'une version plus courte (ex. La tribu de Dana) :
+      // si d'autres vont nettement plus loin dans la chanson (30 s de plus, sans dépasser la fin),
+      // on prend la version la plus répandue parmi elles (même heure de première ligne).
+      const later = cands.filter((c) => end(c) <= dur + 1 && end(c) - end(best) > 30);
+      if (later.length) {
+        const groups = {};
+        later.forEach((c) => (groups[Math.round(c.lines[0].t)] ||= []).push(c));
+        best = Object.values(groups).sort((a, b) => b.length - a.length)[0][0];
+      }
+    }
+    res.lines = best?.lines || null;
     await rpc?.("admin_lyrics_put", { p_track_id: trackId(q), p_lines: res.lines });
     return res;
   }
