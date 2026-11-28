@@ -205,7 +205,8 @@ window.BTSpotify = (() => {
     const res = { type: "lyrics", qid: q.id, title: q.track_title, artist: q.track_artist, lines: null, found: false };
     if (!q.spotify_url) return { ...res, found: true }; // question image sans musique : pas de paroles
     const saved = await rpc?.("admin_lyrics_get", { p_track_id: trackId(q) });
-    if (saved) return { ...res, lines: saved, found: true };
+    // Liste vide : chanson marquée « sans paroles » par l'animateur, on ne cherche pas ailleurs.
+    if (saved) return { ...res, lines: saved.length ? saved : null, found: true };
 
     const params = new URLSearchParams({
       track_name: q.track_title.replace(/\s*\(.*?\)/g, ""),
@@ -263,6 +264,20 @@ window.BTSpotify = (() => {
     shiftSave = setTimeout(() => rpc("admin_lyrics_put", { p_track_id: trackId(q), p_lines: lines }), 800);
   }
 
+  // Bouton « Paroles fausses » : retire les paroles de la chanson en cours (pochette ou image à la place)
+  // et la marque « sans paroles » pour qu'elles ne reviennent pas.
+  async function blockLyrics() {
+    const q = getState?.()?.question;
+    if (!q?.spotify_url || !lyricsCur?.lines) return;
+    if (!confirm("Retirer les paroles de cette chanson ? Elles ne seront plus cherchées (la pochette ou l'image s'affiche à la place).")) return;
+    clearTimeout(shiftSave);
+    await rpc("admin_lyrics_block", { p_track_id: trackId(q) });
+    lyricsCur = { ...lyricsCur, lines: null };
+    lyricsCache[q.id] = Promise.resolve({ ...lyricsCur, found: true });
+    send(lyricsCur);
+    renderStatus();
+  }
+
   // Bouton « Préparer les paroles » : sauvegarde à l'avance tout un blind test.
   async function prepareLyrics(quizId, onProgress) {
     // Sans Spotify, pas de durée : on risquerait de prendre les paroles d'une autre version (live, remix…).
@@ -270,8 +285,8 @@ window.BTSpotify = (() => {
     const rows = await rpc("admin_lyrics_status", { p_quiz_id: quizId });
     if (!rows) return { error: true };
     let synced = rows.filter((q) => q.lyrics === "synced").length, none = 0, failures = 0, failed = 0, done = 0;
-    const todo = rows.filter((q) => q.lyrics !== "synced" && q.spotify_url);
-    none = rows.filter((q) => !q.spotify_url).length; // questions image sans musique
+    const todo = rows.filter((q) => q.lyrics !== "synced" && q.lyrics !== "off" && q.spotify_url);
+    none = rows.filter((q) => !q.spotify_url || q.lyrics === "off").length; // sans musique ou marquées « sans paroles »
     for (const q of todo) {
       onProgress({ done, todo: todo.length, synced, total: rows.length });
       const res = await searchLyrics(q);
@@ -370,6 +385,7 @@ window.BTSpotify = (() => {
         <div class="small muted">Paroles en avance sur la musique : <b>+</b>. En retard : <b>−</b>. Réglage gardé pour cette chanson (<span id="spShiftVal"></span>).</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
           ${[-5, -0.5, 0.5, 5].map((d) => `<button class="btn ghost" data-shift="${d}" style="padding:8px 12px">${d > 0 ? "+" : "−"}${String(Math.abs(d)).replace(".", ",")} s</button>`).join("")}
+          <button class="btn ghost" id="spBlock" style="padding:8px 12px" title="Paroles d'une autre version : les retirer">🚫 Paroles fausses</button>
         </div>
       </div>
       <div class="err small" id="spMsg"></div>
@@ -379,6 +395,7 @@ window.BTSpotify = (() => {
     panel.querySelector("#spRestart").onclick = () => { const s = getState(); const q = s?.question || s?.next_question; if (q) play(q); };
     panel.querySelector("#spOut").onclick = (e) => { e.preventDefault(); disconnect(); };
     panel.querySelectorAll("[data-shift]").forEach((b) => b.onclick = () => shiftLyrics(+b.dataset.shift));
+    panel.querySelector("#spBlock").onclick = blockLyrics;
     renderStatus();
   }
 
