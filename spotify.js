@@ -231,7 +231,8 @@ window.BTSpotify = (() => {
     }
     if (!list) return res; // service indisponible : on ne conclut rien pour cette chanson
     res.found = true;
-    const synced = list.filter((x) => x.syncedLyrics);
+    // Une version dont la durée s'écarte de plus de 10 s de celle de Spotify serait décalée : mieux vaut aucune parole.
+    const synced = list.filter((x) => x.syncedLyrics && (!dur || Math.abs(x.duration - dur) <= 10));
     if (dur) synced.sort((a, b) => Math.abs(a.duration - dur) - Math.abs(b.duration - dur));
     if (synced[0]) res.lines = parseLrc(synced[0].syncedLyrics);
     await rpc?.("admin_lyrics_put", { p_track_id: trackId(q), p_lines: res.lines });
@@ -255,6 +256,8 @@ window.BTSpotify = (() => {
 
   // Bouton « Préparer les paroles » : sauvegarde à l'avance tout un blind test.
   async function prepareLyrics(quizId, onProgress) {
+    // Sans Spotify, pas de durée : on risquerait de prendre les paroles d'une autre version (live, remix…).
+    if (!tok) return { needSpotify: true };
     const rows = await rpc("admin_lyrics_status", { p_quiz_id: quizId });
     if (!rows) return { error: true };
     let synced = rows.filter((q) => q.lyrics === "synced").length, none = 0, failures = 0, failed = 0, done = 0;
