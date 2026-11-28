@@ -117,6 +117,11 @@ window.BTSpotify = (() => {
   // Lance un titre : 1) sur l'appareil connu, 2) sinon on (ré)active l'appareil puis on relance.
   async function play(q, positionMs = 0) {
     if (!tok || !q) return;
+    // Question sans musique (image seule) : on coupe la chanson précédente.
+    if (!q.spotify_url) {
+      try { await api("PUT", "/me/player/pause"); } catch {}
+      playing = false; render(); return;
+    }
     const body = { uris: [uriOf(q)], position_ms: positionMs };
     try {
       await api("PUT", "/me/player/play" + (device ? "?device_id=" + device : ""), body);
@@ -198,6 +203,7 @@ window.BTSpotify = (() => {
   // Paroles synchronisées uniquement : d'abord la sauvegarde Supabase, sinon LRCLIB (et on sauvegarde la réponse).
   async function searchLyrics(q) {
     const res = { type: "lyrics", qid: q.id, title: q.track_title, artist: q.track_artist, lines: null, found: false };
+    if (!q.spotify_url) return { ...res, found: true }; // question image sans musique : pas de paroles
     const saved = await rpc?.("admin_lyrics_get", { p_track_id: trackId(q) });
     if (saved) return { ...res, lines: saved, found: true };
 
@@ -252,7 +258,8 @@ window.BTSpotify = (() => {
     const rows = await rpc("admin_lyrics_status", { p_quiz_id: quizId });
     if (!rows) return { error: true };
     let synced = rows.filter((q) => q.lyrics === "synced").length, none = 0, failures = 0, failed = 0, done = 0;
-    const todo = rows.filter((q) => q.lyrics !== "synced");
+    const todo = rows.filter((q) => q.lyrics !== "synced" && q.spotify_url);
+    none = rows.filter((q) => !q.spotify_url).length; // questions image sans musique
     for (const q of todo) {
       onProgress({ done, todo: todo.length, synced, total: rows.length });
       const res = await searchLyrics(q);
@@ -265,8 +272,10 @@ window.BTSpotify = (() => {
     return { synced, none, failed, total: rows.length };
   }
 
-  // Pochette de l'album : service public de Spotify, sans connexion (image 640 px si possible).
+  // Pochette : l'image de la question si elle en a une (ex. photo de la série), sinon celle de l'album,
+  // via le service public de Spotify, sans connexion (image 640 px si possible).
   function fetchCover(q) {
+    if (q.image_url || !q.spotify_url) return Promise.resolve(q.image_url || null);
     if (!coverCache[q.id]) coverCache[q.id] = (async () => {
       try {
         const r = await fetch("https://open.spotify.com/oembed?url=" + encodeURIComponent("https://open.spotify.com/track/" + trackId(q)));

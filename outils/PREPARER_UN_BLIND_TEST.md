@@ -25,6 +25,9 @@ Si le blind test n'a pas encore de vrai nom (« Nouvelle playlist »), reprendre
   Pour les titres : de préférence d'autres chansons connues du même artiste.
 - `title` = titre propre (sans « Radio Edit », « feat. … », « Remastered ») ; `artist` = artistes tels qu'affichés.
 - Chansons Disney (ou de films) : type « De quel film ? » (`movie`, lettre F dans `questions_<id>.txt`), bonne réponse = titre du film, leurres = d'autres films Disney de la même époque.
+- Autres types : S « De quelle série ? », O « Qui chantait l'original ? » (reprises : toujours mettre l'interprète de la reprise parmi les leurres), Y « En quelle année est sortie l'original ? ».
+- Image dévoilée en carrés sur l'écran TV : 9e colonne facultative (id d'image TMDB sans titre écrit, ou adresse complète). Sans id de piste = question image sans musique.
+- Envoi direct en SQL (sans code animateur) : `select private.fill_quiz_text(<id>, '<nom>', $q$ ...lignes... $q$);`
 - Featuring : la bonne réponse est l'artiste principal, les leurres sont des artistes seuls (ou des duos du même format).
 
 Écrire le JSON (format en tête de `build_quiz_sql.py`), puis :

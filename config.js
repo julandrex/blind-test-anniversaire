@@ -18,7 +18,10 @@ window.quizDb = supabase.createClient(QUIZ_CONFIG.supabaseUrl, QUIZ_CONFIG.supab
 });
 
 // Intitulé de la question selon son type (artist, title ou movie pour les chansons de film).
-window.askLabel = (kind) => ({ artist: "🎤 Qui chante ?", movie: "🎬 De quel film ?" }[kind] || "🎶 Quel est le titre ?");
+window.askLabel = (kind) => ({
+  artist: "🎤 Qui chante ?", movie: "🎬 De quel film ?", series: "📺 De quelle série ?",
+  original: "🎙️ Qui chantait l'original ?", year: "📅 En quelle année est sortie l'original ?",
+}[kind] || "🎶 Quel est le titre ?");
 
 window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
