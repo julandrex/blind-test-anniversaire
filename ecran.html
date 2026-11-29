@@ -97,11 +97,45 @@
              color: #4f3c96; font-style: normal; font-weight: 800; font-size: 1.4rem; }
   .tile .b { transform: rotateY(180deg); background-repeat: no-repeat; }
   @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
-  /* Décompte avant la question suivante */
-  /* Petite pique quand une ou deux personnes se trompent, en haut au centre pendant quelques secondes */
-  #tease { position: fixed; top: .8rem; left: 50%; z-index: 7; max-width: min(46rem, 52vw); transform: translateX(-50%);
-           padding: .7rem 1.4rem; border-radius: 1.2rem; background: #ffcf3f; color: #2a1650; box-shadow: 0 .5rem 1.6rem rgba(0,0,0,.45);
+  /* Pendant la question : tableau de ceux qui ont répondu (photo, prénom, temps), sans dire si c'est juste */
+  .qa { display: grid; grid-template-columns: minmax(0, 1fr) 16rem; gap: 2rem; align-items: start; }
+  .qa .ask { font-size: 3rem; margin: .2rem 0 1.4rem; }
+  .qa .choice { min-height: 6rem; font-size: 1.65rem; padding: 1rem 1.4rem; }
+  .qa .bottom { padding-right: 0; }
+  .qa .timer { margin-right: 0; }
+  .qi { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 14rem; gap: 1.6rem; padding-right: 0; align-items: start; }
+  .qi .tiles { width: min(100%, calc(21rem * var(--ar))); }
+  .answered { background: #ffffff0d; border: 1px solid var(--line); border-radius: 1rem; padding: .7rem .8rem; max-height: 21rem; overflow: hidden; }
+  .answered h3, .winners h3 { margin: 0 0 .5rem; font-size: 1.05rem; color: var(--muted); }
+  .answered ol, .winners ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+  .answered li, .winners li { display: flex; align-items: center; gap: .5rem; font-size: 1rem; font-weight: 700; animation: rowIn .35s ease-out; }
+  .answered li .nm, .winners li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .answered li .t, .winners li .t { font-variant-numeric: tabular-nums; color: var(--accent2); }
+  .answered .av, .winners .av { width: 1.9rem; height: 1.9rem; font-size: .9rem; flex: none; }
+  .answered .more, .winners .more { color: var(--muted); font-size: .9rem; }
+  @keyframes rowIn { from { opacity: 0; transform: translateX(.8rem); } }
+  /* Révélation : seulement la bonne réponse, puis ceux qui l'ont trouvée, du plus rapide au plus lent */
+  .choice.solo { min-height: 3.6rem; font-size: 1.5rem; padding: .5rem 1.1rem; }
+  .winners { margin-top: .8rem; }
+  .winners li { font-size: 1.05rem; }
+  .winners li .rk { width: 1.4rem; text-align: center; color: var(--muted); }
+  .winners .none { font-size: 1.15rem; font-weight: 700; color: var(--muted); }
+  .rv .top5 .lb li, .qi .top5 .lb li { font-size: .95rem; padding: .1rem .7rem; }
+  .rv .top5 .lb, .qi .top5 .lb { gap: .25rem; }
+  .rv .top5 .av, .qi .top5 .av { width: 1.6rem; height: 1.6rem; font-size: .75rem; }
+  .rv .top5, .qi .top5 { margin-top: .7rem; }
+  .winners li .av { width: 1.6rem; height: 1.6rem; font-size: .75rem; }
+  .winners ol { gap: .2rem; }
+  .solo-wrap { max-width: 40rem; margin: 0 auto; width: 100%; }
+  /* Bulles à la révélation (bravo, pique, série), en haut au centre, l'une après l'autre */
+  #tease { position: fixed; top: .8rem; left: 50%; z-index: 7; max-width: min(48rem, 56vw); transform: translateX(-50%);
+           display: flex; align-items: center; gap: .9rem; padding: .7rem 1.4rem; border-radius: 1.2rem;
+           background: #ffcf3f; color: #2a1650; box-shadow: 0 .5rem 1.6rem rgba(0,0,0,.45);
            font-size: 1.35rem; font-weight: 800; line-height: 1.25; text-align: center; animation: teaseIn .5s cubic-bezier(.2,.9,.3,1.3); }
+  #tease.bravo { background: #3ddc84; color: #08321b; }
+  #tease.hot { background: #ff8a3d; color: #3a1300; }
+  #tease.cold { background: #8fb7ff; color: #0c1f45; }
+  #tease .av { width: 3.4rem; height: 3.4rem; font-size: 1.4rem; flex: none; border: 3px solid #fff; }
   #tease[hidden] { display: none; }
   @keyframes teaseIn { from { transform: translateX(-50%) translateY(-140%) rotate(-3deg); } }
   @media (prefers-reduced-motion: reduce) { #tease { animation: none; } }
@@ -158,9 +192,15 @@ function showCountdown(n) {
 }
 const hasLyrics = () => lyr && st && lyr.qid === st.current_q && st.status === "reveal";
 
+// Infos en direct (qui a répondu et en combien de temps, gagnants, séries) : fonction séparée de get_state.
+let ex = {};
 async function refresh() {
-  const { data, error } = await quizDb.rpc("get_state", { p_player_id: null, p_token: null });
+  const [{ data, error }, extra] = await Promise.all([
+    quizDb.rpc("get_state", { p_player_id: null, p_token: null }),
+    quizDb.rpc("get_live_extras"),
+  ]);
   if (error) return;
+  ex = extra.data || {};
   st = data;
   clockOffset = new Date(data.server_now).getTime() - Date.now();
   render();
@@ -193,27 +233,113 @@ const TEASE_TWO = [
   "Oups {X}… On ne le dira à personne. Ah si, à tout le monde.",
   "{X}, vous l'avez fait exprès pour nous faire rire, avouez.",
 ];
+// Bravo quand une ou deux personnes seulement ont trouvé (avec leur photo).
+const BRAVO_ONE = [
+  "Bravo {X}, tu déchires !",
+  "{X}, le seul cerveau en état de marche ce soir !",
+  "Chapeau bas, {X} !",
+  "{X} : 1, le reste du monde : 0.",
+  "{X}, tu as des oreilles bioniques ?",
+  "Respect {X}, t'es une légende !",
+  "{X} a trouvé, les autres ont cherché.",
+  "Standing ovation pour {X} !",
+];
+const BRAVO_TWO = [
+  "Bravo {X}, vous déchirez !",
+  "{X}, les deux seuls cerveaux en état de marche !",
+  "Chapeau bas, {X} !",
+  "{X} : 2, le reste du monde : 0.",
+  "{X}, vous avez des oreilles bioniques ?",
+  "Respect {X}, vous êtes des légendes !",
+  "{X} ont trouvé, les autres ont cherché.",
+  "Standing ovation pour {X} !",
+];
+// Mémoire des séries (calculée par la base sur toute la partie) : bonnes ou mauvaises réponses d'affilée.
+const HOT = [
+  "🔥 {X} enchaîne {N} bonnes réponses d'affilée !",
+  "{X} est inarrêtable : {N} à la suite !",
+  "{N} sur {N} pour {X}… quelqu'un peut l'arrêter ?",
+  "{X} en mode turbo : {N} bonnes réponses de suite !",
+];
+const COLD = [
+  "{X}, {N} erreurs d'affilée… on y croit encore !",
+  "{X} collectionne : {N} mauvaises réponses de suite.",
+  "Allez {X}, {N} ratés à la suite, la prochaine est la bonne !",
+  "{X}, {N} faux d'affilée : tu joues à l'envers ?",
+];
+const MILESTONES = [3, 5, 7, 10, 15, 20, 25, 30];
+
 let teasedQ = null, teaseTimer = null;
 function tease() {
   const box = document.getElementById("tease");
   if (st.status !== "reveal") { clearTimeout(teaseTimer); box.hidden = true; teasedQ = null; return; }
-  if (teasedQ === st.current_q || !st.wrong?.length) return;
+  if (teasedQ === st.current_q || ex.qpos !== st.current_q || !ex.winners) return;
   teasedQ = st.current_q;
-  const names = st.wrong.map((n) => `<u>${esc(n)}</u>`), list = names.length === 2 ? TEASE_TWO : TEASE_ONE;
-  const phrase = list[(st.question?.id || st.current_q) % list.length];
+  const seed = st.question?.id || st.current_q;
+  const pick = (list) => list[seed % list.length];
+  const who = (names) => names.map((n) => `<u>${esc(n)}</u>`).join(" et ");
+  const msgs = [];
+  const w = ex.winners;
+  if (w.length && w.length <= 2)
+    msgs.push({ cls: "bravo", photos: w, text: esc(pick(w.length === 2 ? BRAVO_TWO : BRAVO_ONE)).replace("{X}", who(w.map((p) => p.name))) });
+  if (st.wrong?.length)
+    msgs.push({ cls: "", text: esc(pick(st.wrong.length === 2 ? TEASE_TWO : TEASE_ONE)).replace("{X}", who(st.wrong)) });
+  for (const hot of [true, false]) {
+    const s = (ex.streaks || []).find((x) => x.hot === hot && MILESTONES.includes(x.n));
+    if (s) msgs.push({ cls: hot ? "hot" : "cold", photos: [s], text: esc(pick(hot ? HOT : COLD)).replaceAll("{N}", s.n).replace("{X}", who([s.name])) });
+  }
   clearTimeout(teaseTimer);
-  teaseTimer = setTimeout(() => {
-    box.innerHTML = esc(phrase).replace("{X}", names.join(" et "));
+  const show = (i) => {
+    if (i >= msgs.length) { box.hidden = true; return; }
+    const m = msgs[i];
+    box.className = m.cls;
+    box.innerHTML = (m.photos || []).map((p) => avatarTag(p.id, p.name)).join("") + `<span>${m.text}</span>`;
     box.hidden = false;
-    teaseTimer = setTimeout(() => box.hidden = true, 8000);
-  }, 1200);
+    box.style.animation = "none"; void box.offsetWidth; box.style.animation = "";
+    teaseTimer = setTimeout(() => show(i + 1), 5500);
+  };
+  teaseTimer = setTimeout(() => show(0), 1200);
+}
+
+// Tableau « Ont répondu » : ordre d'arrivée, temps de réponse, jamais la réponse choisie.
+const secs = (t) => String(t).replace(".", ",") + " s";
+function answeredHtml() {
+  const a = ex.qpos === st.current_q ? (ex.answered || []) : [];
+  const max = 8;
+  return `<h3>✋ Ont répondu · ${a.length} / ${st.players_count}</h3><ol>${a.slice(0, max).map((p) =>
+    `<li>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="t">${secs(p.t)}</span></li>`).join("")}</ol>
+    ${a.length > max ? `<div class="more">+ ${a.length - max} autre(s)</div>` : ""}`;
+}
+let answeredKey = "";
+function updateAnswered() {
+  const box = document.getElementById("answered"); if (!box) return;
+  const k = (ex.answered || []).map((p) => p.id).join();
+  if (k === answeredKey) return;
+  answeredKey = k; box.innerHTML = answeredHtml();
+}
+
+// Colonne de révélation : la bonne réponse seule, ceux qui l'ont trouvée (du plus rapide au plus lent), puis le top 5.
+function revealHtml(q) {
+  const w = ex.qpos === st.current_q ? (ex.winners || []) : [], max = 5, ci = st.correct_index;
+  return `
+    <div class="ask">${askLabel(q.kind)}</div>
+    <div class="choice c${ci} good solo"><span class="shape">${SHAPES[ci]}</span><span>${esc(q.choices[ci])}</span></div>
+    <div class="winners"><h3>🏆 Ont trouvé · ${w.length} / ${st.players_count}</h3>
+      ${w.length ? `<ol>${w.slice(0, max).map((p, i) =>
+        `<li><span class="rk">${i + 1}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="t">${secs(p.t)}</span></li>`).join("")}</ol>
+        ${w.length > max ? `<div class="more">+ ${w.length - max} autre(s)</div>` : ""}`
+        : `<div class="none">Personne n'a trouvé 😱</div>`}
+    </div>
+    <div class="top5"><h2>Top 5</h2><ol class="lb">${(st.top || []).map((p) =>
+      `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>`;
 }
 
 function render() {
   if (st.current_q !== cdFrom) showCountdown(0);
   tease();
   document.getElementById("miniQr").hidden = st.status !== "question" && st.status !== "reveal";
-  const k = JSON.stringify([st.status, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines]);
+  const k = JSON.stringify([st.status, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines,
+    st.status === "reveal" && ex.qpos === st.current_q ? (ex.winners || []).length : null]);
   document.getElementById("badge").textContent =
     st.status === "lobby" ? "Inscriptions ouvertes" : st.status === "finished" ? "Terminé" : `Question ${st.current_q} / ${st.total_q}`;
   if (k === key) return updateLive();
@@ -232,6 +358,7 @@ function updateLive() {
   const wall = document.getElementById("wall"), wk = (st.lobby_players || []).map((p) => p.id).join();
   if (wall && wk !== wallKey) { wallKey = wk; wall.innerHTML = wallHtml(); }
   const c = document.getElementById("cnt"); if (c) c.textContent = st.status === "lobby" ? st.players_count : `${st.answers_count} / ${st.players_count}`;
+  updateAnswered();
 }
 
 const qrSvg = () => { const qr = qrcode(0, "M"); qr.addData(playerUrl); qr.make(); return qr.createSvgTag({ scalable: true, margin: 0 }); };
@@ -306,34 +433,35 @@ function renderQuestion() {
   const q = st.question, reveal = st.status === "reveal";
   if (reveal && hasLyrics()) return renderKaraoke();
   if (q.image) return renderImageQuestion(q, reveal);
-  view.innerHTML = `
-    <div class="pop">
-      <div class="ask">${askLabel(q.kind)}</div>
-      <div class="choices">${q.choices.map((c, i) => `
-        <div class="choice c${i} ${reveal ? (i === st.correct_index ? "good" : "dim") : ""}">
-          <span class="shape">${SHAPES[i]}</span><span>${esc(c)}</span></div>`).join("")}</div>
-      ${reveal ? `<div class="top5"><h2>Top 5</h2><ol class="lb">${(st.top || []).map((p) =>
-          `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>`
-        : `<div class="timer"><div id="bar" style="width:100%"></div></div>
-           <div class="bottom"><span class="muted">Réponds sur ton téléphone !</span><span>✋ <b id="cnt">${st.answers_count} / ${st.players_count}</b> ont répondu</span></div>`}
-    </div>`;
+  answeredKey = "";
+  view.innerHTML = reveal
+    ? `<div class="pop solo-wrap rv" style="display:block;padding-right:0">${revealHtml(q)}</div>`
+    : `<div class="qa pop">
+        <div>
+          <div class="ask">${askLabel(q.kind)}</div>
+          <div class="choices">${q.choices.map((c, i) => `
+            <div class="choice c${i}"><span class="shape">${SHAPES[i]}</span><span>${esc(c)}</span></div>`).join("")}</div>
+          <div class="timer"><div id="bar" style="width:100%"></div></div>
+          <div class="bottom"><span class="muted">Réponds sur ton téléphone !</span></div>
+        </div>
+        <aside class="answered" id="answered">${answeredHtml()}</aside>
+      </div>`;
   if (!reveal) { tick(); timer = setInterval(tick, 250); }
 }
 
 function renderImageQuestion(q, reveal) {
+  answeredKey = "";
   view.innerHTML = `
-    <div class="qi pop">
+    <div class="qi pop" ${reveal ? `style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);padding-right:8.6rem"` : ""}>
       <div>${tilesHtml(q, reveal)}</div>
-      <div>
+      <div>${reveal ? revealHtml(q) : `
         <div class="ask">${askLabel(q.kind)}</div>
         <div class="choices">${q.choices.map((c, i) => `
-          <div class="choice c${i} ${reveal ? (i === st.correct_index ? "good" : "dim") : ""}">
-            <span class="shape">${SHAPES[i]}</span><span>${esc(c)}</span></div>`).join("")}</div>
-        ${reveal ? `<div class="top5"><h2>Top 5</h2><ol class="lb">${(st.top || []).map((p) =>
-            `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>`
-          : `<div class="timer"><div id="bar" style="width:100%"></div></div>
-             <div class="bottom"><span class="muted">Réponds sur ton téléphone !</span><span>✋ <b id="cnt">${st.answers_count} / ${st.players_count}</b> ont répondu</span></div>`}
+          <div class="choice c${i}"><span class="shape">${SHAPES[i]}</span><span>${esc(c)}</span></div>`).join("")}</div>
+        <div class="timer"><div id="bar" style="width:100%"></div></div>
+        <div class="bottom"><span class="muted">Réponds sur ton téléphone !</span></div>`}
       </div>
+      ${reveal ? "" : `<aside class="answered" id="answered">${answeredHtml()}</aside>`}
     </div>`;
   fitTiles(q.image);
   if (!reveal) { const t = () => { tick(); tileTick(); }; t(); timer = setInterval(t, 250); }
@@ -345,13 +473,7 @@ function renderKaraoke() {
   const cover = q.cover || lyr.cover;
   view.innerHTML = `
     <div class="rv pop">
-      <div>
-        <div class="ask">${askLabel(q.kind)}</div>
-        <div class="choices">${q.choices.map((c, i) => `
-          <div class="choice c${i} ${i === st.correct_index ? "good" : "dim"}"><span class="shape">${SHAPES[i]}</span><span>${esc(c)}</span></div>`).join("")}</div>
-        <div class="top5"><h2>Top 5</h2><ol class="lb">${(st.top || []).map((p) =>
-          `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>
-      </div>
+      <div>${revealHtml(q)}</div>
       <div class="karaoke ${lyr.lines ? "" : "nolines"}">
         <div class="khead">
           ${cover ? `<img class="kcover" src="${esc(cover)}" alt="Image de ${esc(lyr.title)}">` : ""}
