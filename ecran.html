@@ -7,7 +7,7 @@
 <title>Blind Test – Écran</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129a">
+<link rel="stylesheet" href="style.css?v=20261206a">
 <style>
   /* Page à projeter sur la TV : jamais de titre de chanson ni de bonne réponse avant la révélation. */
   html { font-size: clamp(14px, 1.35vw, 26px); }
@@ -52,6 +52,19 @@
   .podium .block { font-size: 2.6rem; }
   .rest { max-width: 72rem; margin: 0 auto; width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem .8rem; }
   .rest li { font-size: 1rem; padding: .15rem .7rem; }
+  /* Fin de blind test / clôture finale (finale.js) : dimensionné pour tenir en 1280 × 720 */
+  .fin { --fh: 9.5rem; --fav: 4.2rem; }
+  .fin-title { font-size: 2.4rem; }
+  .fin-stage { max-width: 52rem; }
+  .fin-rest { max-width: 72rem; grid-template-columns: repeat(3, 1fr); gap: .25rem .8rem; margin-top: .6rem; }
+  .fin-rest li, .fin-list li { font-size: 1rem; padding: .15rem .7rem; }
+  .fin-list { gap: .3rem; }
+  .fin-who b { font-size: 1.3rem; } .fin-pts { font-size: 1.6rem; }
+  .fin-chips { margin: .2rem 0 .5rem; } .fin-chips span { font-size: 1.05rem; }
+  .fin-sub { font-size: 1.7rem; }
+  .lobby-next { font-size: 1.5rem; font-weight: 800; color: var(--accent2); margin: .2rem 0 .8rem; }
+  .lobby-top { margin-top: .8rem; } .lobby-top h2 { font-size: 1.1rem; margin-bottom: .3rem; }
+  .lobby-top .lb { gap: .25rem; } .lobby-top .lb li { font-size: 1rem; padding: .15rem .8rem; }
   /* Révélation avec paroles : choix à gauche, karaoké à droite */
   .rv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 2rem; align-items: start; padding-right: 8.6rem; }
   .rv .ask { font-size: 1.8rem; margin: 0 0 .7rem; text-align: left; }
@@ -158,7 +171,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=20261129a"></script>
+<script src="config.js?v=20261206a"></script>
+<script src="finale.js?v=20261206a"></script>
 <script>
 const SHAPES = ["▲", "◆", "●", "■"];
 const view = document.getElementById("view");
@@ -338,10 +352,15 @@ function render() {
   if (st.current_q !== cdFrom) showCountdown(0);
   tease();
   document.getElementById("miniQr").hidden = st.status !== "question" && st.status !== "reveal";
-  const k = JSON.stringify([st.status, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines,
-    st.status === "reveal" && ex.qpos === st.current_q ? (ex.winners || []).length : null]);
+  const k = JSON.stringify([st.status, st.final, st.quiz_id, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines,
+    st.status === "reveal" && ex.qpos === st.current_q ? (ex.winners || []).length : null,
+    st.status === "lobby" ? (st.top || []).map((p) => p.id + ":" + p.score) : null,
+    st.status === "finished" ? (st.leaderboard || []).map((p) => p.id + ":" + p.score).join() : null]);
+  const qn = st.quiz_name ? `« ${st.quiz_name} »` : "";
   document.getElementById("badge").textContent =
-    st.status === "lobby" ? "Inscriptions ouvertes" : st.status === "finished" ? "Terminé" : `Question ${st.current_q} / ${st.total_q}`;
+    st.status === "lobby" ? (st.played?.length ? "Prochain blind test" : "Inscriptions ouvertes")
+    : st.status === "finished" ? (st.final ? "Partie terminée" : "Blind test terminé")
+    : `${qn} · Question ${st.current_q} / ${st.total_q}`;
   if (k === key) return updateLive();
   key = k;
   clearInterval(timer);
@@ -373,8 +392,12 @@ function renderLobby() {
         <p class="muted" style="font-size:1.2rem">ou va sur</p>
         <div class="url">${esc(playerUrl)}</div>
         ${isLocalUrl ? `<div class="warn">⚠️ Cette adresse est locale à l'ordinateur : les téléphones ne pourront pas l'ouvrir. Il faut d'abord mettre l'appli en ligne.</div>` : ""}
+        ${st.quiz_name ? `<div class="lobby-next">${st.played?.length ? "Prochain blind test" : "Blind test"} : « ${esc(st.quiz_name)} »</div>` : ""}
         <p class="count"><b id="cnt">${st.players_count}</b> joueur(s) inscrit(s)</p>
-        <div class="wall" id="wall">${wallHtml()}</div>
+        ${st.top?.length
+          ? `<div class="lobby-top"><h2>Points cumulés · ${st.played.map((z) => esc(z.name)).join(" + ")}</h2><ol class="lb">${st.top.map((p) =>
+              `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>`
+          : `<div class="wall" id="wall">${wallHtml()}</div>`}
       </div>
     </div>`;
   document.getElementById("qr").innerHTML = qrSvg();
@@ -513,16 +536,11 @@ function tick() {
 }
 
 function renderFinished() {
-  const lb = st.leaderboard || [], top = [lb[1], lb[0], lb[2]];
-  view.innerHTML = `
-    <div class="pop">
-      <h1 class="center" style="font-size:2.6rem;margin:0">🏆 Classement final</h1>
-      <div class="podium ${lb.length <= 3 ? "big" : lb.length <= 9 ? "mid" : ""}">${top.map((p, k) => p ? `
-        <div class="step p${[2, 1, 3][k]}">${avatarTag(p.id, p.name)}<div class="who">${esc(p.name)}</div><div class="pts">${p.score} pts · ${p.good} ✓</div>
-        <div class="block">${["🥈", "🥇", "🥉"][k]}</div></div>` : "<div></div>").join("")}</div>
-      <ol class="lb rest">${lb.slice(3, 18).map((p) =>
-        `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span></li>`).join("")}</ol>
-    </div>`;
+  const lb = st.leaderboard || [];
+  // Clôture finale : barres qui montent, puis podium. Sinon : fin d'un blind test, la partie peut continuer.
+  if (st.final) renderFinale(view, lb, { played: st.played, cols: true, restMax: 18 });
+  else renderRound(view, lb, { quizName: st.quiz_name, played: st.played, cols: true, max: 10,
+    hint: "Les points s'additionnent d'un blind test à l'autre. La partie continue bientôt ! 🎶" });
 }
 
 watchGame(refresh, 1500);

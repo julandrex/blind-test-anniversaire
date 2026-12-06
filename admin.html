@@ -7,7 +7,7 @@
 <title>Blind Test – Animateur</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261129a">
+<link rel="stylesheet" href="style.css?v=20261206a">
 <style>
   main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -104,8 +104,9 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261129a"></script>
-<script src="spotify.js?v=20261129a"></script>
+<script src="config.js?v=20261206a"></script>
+<script src="finale.js?v=20261206a"></script>
+<script src="spotify.js?v=20261206a"></script>
 <script>
 const PIN_KEY = "blindtest_admin_pin";
 const SHAPES = ["▲", "◆", "●", "■"];
@@ -242,7 +243,7 @@ async function prepareLyrics(quizId) {
 
 function renderLibrary() {
   const canSwitch = st.status === "lobby" || st.status === "finished";
-  const key = JSON.stringify([st.quizzes, st.quiz_id, canSwitch]);
+  const key = JSON.stringify([st.quizzes, st.quiz_id, canSwitch, st.played]);
   if (key === libKey) return;
   libKey = key;
   const fmt = (d) => d ? new Date(d).toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -256,14 +257,20 @@ function renderLibrary() {
       <span class="pill ${ready ? "ok" : "wait"}">${ready ? "✅ prêt" : "⏳ à préparer par Claude"}</span>
       <div class="acts">
         ${ready ? `<button class="btn ghost" data-lyr="${z.id}" ${preparing ? "disabled" : ""}>🎤 Préparer les paroles</button>` : ""}
+        ${st.played.some((p) => p.id === z.id) ? `<span class="pill ok">✔ joué dans cette partie</span>` : ""}
         ${active ? `<span class="pill" style="color:var(--accent2)">★ partie actuelle</span>`
           : `${ready ? `<button class="btn green" data-pick="${z.id}" ${canSwitch ? "" : "disabled title='Possible à l’accueil ou une fois la partie terminée'"}>Choisir</button>` : ""}
              <button class="btn ghost" data-del="${z.id}" data-name="${esc(z.name)}" title="Supprimer">🗑</button>`}
       </div></div>`;
   }).join("");
   $("quizList").querySelectorAll("[data-lyr]").forEach((b) => b.onclick = () => prepareLyrics(+b.dataset.lyr));
-  $("quizList").querySelectorAll("[data-pick]").forEach((b) => b.onclick = () =>
-    confirm("Passer à ce blind test ? Les scores repartent à zéro, les joueurs restent inscrits.") && libCall("admin_select_quiz", { p_quiz_id: +b.dataset.pick }));
+  $("quizList").querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => {
+    const again = st.played.some((z) => z.id === +b.dataset.pick);
+    const msg = again
+      ? "Ce blind test a DÉJÀ été joué dans cette partie : le rejouer efface ses réponses, donc les points gagnés dessus. Continuer ?"
+      : "Passer à ce blind test ? Les joueurs gardent leurs points : ceux du prochain blind test s'ajouteront.";
+    if (confirm(msg)) libCall("admin_select_quiz", { p_quiz_id: +b.dataset.pick });
+  });
   $("quizList").querySelectorAll("[data-del]").forEach((b) => b.onclick = () =>
     confirm(`Supprimer définitivement « ${b.dataset.name} » et ses questions ?`) && libCall("admin_delete_quiz", { p_quiz_id: +b.dataset.del }));
 }
@@ -298,7 +305,7 @@ function trackBox(q, label, cls) {
 function renderStage() {
   const s = st, q = s.question;
   // Le bloc principal n'est reconstruit que lorsqu'il change (les compteurs se mettent à jour à part).
-  const key = JSON.stringify([s.status, s.current_q]);
+  const key = JSON.stringify([s.status, s.current_q, s.final, s.quiz_id]);
   if (key === stageKey) { updateCounts(); return; }
   stageKey = key;
   clearInterval(timerHandle);
@@ -314,23 +321,35 @@ function renderStage() {
       <p class="small muted" style="margin-top:14px">Adresse des invités : <b style="color:var(--accent2)">${esc(playerUrl)}</b></p>
       ${isLocalUrl ? `<p class="err small">⚠️ Adresse locale : les téléphones ne pourront pas l'ouvrir tant que l'appli n'est pas en ligne.</p>` : ""}
       ${trackBox(s.next_question, "Première chanson à lancer (visible par toi seul)", "next")}
-      <p class="muted small">Blind test choisi : <b style="color:var(--text)">${esc(s.quizzes.find((z) => z.id === s.quiz_id)?.name || "")}</b> — ${s.total_q} chansons (change-le dans « Mes blind tests » plus bas). Quand tout le monde est inscrit, lance le quiz puis la musique.</p>
+      <p class="muted small">Blind test choisi : <b style="color:var(--text)">${esc(s.quizzes.find((z) => z.id === s.quiz_id)?.name || "")}</b> — ${s.total_q} chansons (change-le dans « Mes blind tests » plus bas). Quand tout le monde est inscrit, lance le quiz puis la musique.
+        ${s.played.length ? `<br>🔁 La partie continue : les points déjà gagnés (${s.played.map((z) => esc(z.name)).join(" + ")}) sont conservés. <b>↺ Rejouer</b> remet tout à zéro.` : ""}</p>
       <div class="controls"><button class="btn green" id="go">🚀 Démarrer le quiz</button></div>`;
     $("go").onclick = () => act("start");
     return;
   }
 
   if (s.status === "finished") {
-    const lb = s.leaderboard, top = [lb[1], lb[0], lb[2]];
-    stage.innerHTML = `
-      <span class="pill">Terminé</span>
-      <h2 class="center" style="font-size:2.2rem;margin-top:10px">🏆 Classement final</h2>
-      <div class="podium" style="max-width:620px;margin:20px auto 28px">${top.map((p, k) => p ? `
-        <div class="step p${[2, 1, 3][k]}">${avatarTag(p.id, p.name)}<div class="who" style="font-size:1.2rem">${esc(p.name)}</div><div class="pts">${p.score} pts · ${p.good} ✓</div>
-        <div class="block">${["🥈", "🥇", "🥉"][k]}</div></div>` : "<div></div>").join("")}</div>
-      <ol class="lb" style="max-width:620px;margin:0 auto">${lb.slice(3).map((p) =>
-        `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="small muted">${p.good} ✓</span><span class="sc">${p.score}</span></li>`).join("")}</ol>
-      <p class="center muted" style="margin-top:20px">Fin du quiz après ${s.current_q} question${s.current_q > 1 ? "s" : ""}. Bon anniversaire ! 🎂</p>`;
+    const lb = s.leaderboard;
+    if (s.final) {
+      stage.innerHTML = `
+        <span class="pill">Partie terminée</span>
+        <div id="finBox" style="margin-top:10px"></div>
+        <p class="center muted" style="margin-top:20px">Bon anniversaire ! 🎂 Pour reprendre la partie, choisis un autre blind test dans « Mes blind tests » plus bas : les points sont conservés.</p>`;
+      renderFinale($("finBox"), lb, { played: s.played, instant: true, restMax: 30 });
+    } else {
+      stage.innerHTML = `
+        <span class="pill">Blind test terminé</span>
+        <div id="finBox" style="margin-top:10px"></div>
+        <div class="controls" style="justify-content:center;margin-top:18px">
+          <button class="btn green" id="more">➕ Continuer avec un autre blind test</button>
+          <button class="btn yellow" id="final">🏁 Clôture finale : podium</button>
+        </div>
+        <p class="hint center">« Continuer » : choisis un autre blind test dans la liste plus bas ; les joueurs gardent leurs points, qui s'additionnent.
+          « Clôture finale » : les barres de points montent sur l'écran TV, puis le podium est annoncé.</p>`;
+      renderRound($("finBox"), lb, { quizName: s.quiz_name, played: s.played, max: 15 });
+      $("more").onclick = () => { const l = $("library"); l.scrollIntoView({ behavior: "smooth" }); l.animate([{ outline: "3px solid var(--accent2)" }, { outline: "3px solid transparent" }], { duration: 1800 }); };
+      $("final").onclick = () => confirm("Clôture finale : annoncer le podium des points cumulés sur l'écran TV et les téléphones ?") && act("final");
+    }
     return;
   }
 
@@ -339,7 +358,7 @@ function renderStage() {
   const last = s.current_q >= s.total_q;
   stage.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-      <span class="pill">Question ${s.current_q} / ${s.total_q} · ${reveal ? "réponse révélée" : "en cours"}</span>
+      <span class="pill">🎵 ${esc(s.quiz_name || "")} · Question ${s.current_q} / ${s.total_q} · ${reveal ? "réponse révélée" : "en cours"}</span>
       <span class="small muted" id="elapsed"></span>
     </div>
     ${trackBox(q, reveal ? "Chanson" : "▶ À lancer maintenant sur Spotify")}
@@ -351,13 +370,13 @@ function renderStage() {
     <p class="hint">La bonne réponse est cochée ✓ (visible uniquement ici). Les compteurs indiquent combien de joueurs ont choisi chaque réponse.</p>
     <div class="controls">
       ${reveal ? "" : `<button class="btn yellow" id="reveal">👀 Révéler la réponse <kbd>R</kbd></button>`}
-      <button class="btn ${reveal ? "green" : "ghost"}" id="next">${last ? "🏁 Voir le classement final" : "⏭ Question suivante"} <kbd>N</kbd></button>
-      <button class="btn red" id="finish" style="margin-left:auto">⏹ Clôturer le quiz</button>
+      <button class="btn ${reveal ? "green" : "ghost"}" id="next">${last ? "🏁 Terminer ce blind test" : "⏭ Question suivante"} <kbd>N</kbd></button>
+      <button class="btn red" id="finish" style="margin-left:auto">⏹ Clôturer ce blind test</button>
     </div>
     ${last ? "" : trackBox(s.next_question, "Chanson suivante", "next")}`;
   if (!reveal) $("reveal").onclick = () => act("reveal");
   $("next").onclick = nextWithCountdown;
-  $("finish").onclick = () => confirm("Clôturer le quiz maintenant et afficher le classement final ?") && act("finish");
+  $("finish").onclick = () => confirm("Clôturer ce blind test maintenant ? Tu pourras ensuite enchaîner avec un autre blind test (les points s'additionnent) ou faire la clôture finale.") && act("finish");
   updateCounts();
   if (!reveal) { tick(); timerHandle = setInterval(tick, 500); }
 }
