@@ -145,8 +145,8 @@ window.BTSpotify = (() => {
   // La question donne les mots à trouver (bonne réponse) et le moment approximatif de leur ligne (lyric_t).
   // On retrouve la ligne exacte dans les paroles synchronisées : la chanson démarre un peu avant
   // et s'arrête juste avant cette ligne ; les propositions et le chrono s'ouvrent à l'arrêt.
-  const PREROLL = { easy: 20, medium: 17, hard: 14 }; // secondes de musique avant l'arrêt
-  const STOP_MARGIN = 0.25;  // on coupe un quart de seconde avant le début de la ligne
+  const PREROLL = { easy: 15, medium: 12, hard: 10 }; // secondes de musique avant l'arrêt
+  const STOP_MARGIN = 1.0;   // on coupe une seconde avant le début de la ligne (le chanteur attaque parfois en avance)
   const PAUSE_LEAD = 150;    // temps moyen (ms) pour que Spotify exécute la pause
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -164,17 +164,19 @@ window.BTSpotify = (() => {
     if (idx >= 0 && Math.abs(lines[idx].t - q.lyric_t) > 15) idx = -1; // trop loin : autre passage de la chanson
     const stop = Math.max(1, (idx >= 0 ? lines[idx].t : +q.lyric_t) - STOP_MARGIN);
     // Départ au début d'une ligne, environ PREROLL secondes avant l'arrêt (ou au tout début de la chanson).
-    const want = stop - (PREROLL[q.level] || 17);
+    const want = stop - (PREROLL[q.level] || 12);
     let start = 0;
     if (want > 4) {
       start = want;
       if (lines) for (const l of lines) if (l.t <= want) start = l.t; else break;
       start = Math.max(0, start - 0.8);
     }
+    // Ligne à trous : facile = toute la suite de la ligne, moyen = le mot suivant, difficile = rien.
     let prompt = Array(k).fill("___").join(" ");
     if (idx >= 0) {
-      const rest = lines[idx].text.trim().split(/\s+/).slice(k).join(" ");
-      if (rest) prompt += q.level === "hard" ? " …" : " " + rest; // difficile : seulement les cases
+      const rest = lines[idx].text.trim().split(/\s+/).slice(k);
+      if (rest.length) prompt += q.level === "easy" ? " " + rest.join(" ")
+        : q.level === "medium" ? " " + rest[0] + (rest.length > 1 ? " …" : "") : " …";
     }
     return { idx, found: idx >= 0, start_ms: Math.round(start * 1000), stop_ms: Math.round(stop * 1000), prompt,
              before: idx >= 0 ? lines.slice(0, idx) : (lines || []).filter((l) => l.t < stop) };
@@ -191,8 +193,9 @@ window.BTSpotify = (() => {
     renderStatus();
     if (!tok) return; // sans Spotify : l'animateur arrête et ouvre les réponses à la main
     const ok = await play(q, plan.start_ms);
+    const playAt = Date.now();
     if (!plan.found) msg = "⚠️ Ligne introuvable dans les paroles synchronisées : arrêt calculé sur le minutage prévu.";
-    if (ok && lyricQ?.qid === q.id) armStop(q, plan);
+    if (ok && lyricQ?.qid === q.id) armStop(q, plan, playAt);
     renderStatus();
   }
 
@@ -203,10 +206,14 @@ window.BTSpotify = (() => {
   }
 
   // Surveille la position de lecture et met en pause pile au bon moment (réglage affiné à chaque relevé).
-  async function armStop(q, plan) {
+  // Sécurité : juste après le lancement, Spotify renvoie parfois une position fausse (celle de la chanson
+  // précédente) ; on n'arrête donc jamais avant la durée d'écoute prévue moins 1,5 s, mesurée à l'horloge.
+  async function armStop(q, plan, playAt = Date.now()) {
     const job = stopJob = { qid: q.id };
     const id = trackId(q);
-    let misses = 0;
+    const minWall = playAt + (plan.stop_ms - plan.start_ms) - 1500;
+    let misses = 0, shared = false;
+    await sleep(1000);
     while (stopJob === job) {
       let p = null;
       const t0 = Date.now();
@@ -219,7 +226,12 @@ window.BTSpotify = (() => {
       }
       misses = 0;
       const posNow = p.progress_ms + (t1 - t0) / 2 + (Date.now() - t1);
-      const left = plan.stop_ms - posNow;
+      // Karaoké des téléphones (et de l'écran TV s'il est sur un autre appareil) : position de lecture partagée.
+      if (!shared && posNow >= plan.start_ms - 2000 && posNow < plan.stop_ms) {
+        shared = true;
+        rpc?.("admin_listen", { p_listen: { lines: plan.before.slice(-12), pos_ms: Math.round(posNow) } });
+      }
+      const left = Math.max(plan.stop_ms - posNow, minWall - Date.now());
       if (left > 2500) { await sleep(Math.min(left - 1800, 5000)); continue; }
       await sleep(Math.max(0, left - PAUSE_LEAD));
       if (stopJob !== job) return;

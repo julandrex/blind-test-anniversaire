@@ -7,7 +7,7 @@
 <title>Blind Test Anniversaire</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215b">
+<link rel="stylesheet" href="style.css?v=20261215c">
 <style>
   main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -40,8 +40,8 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261215b"></script>
-<script src="finale.js?v=20261215b"></script>
+<script src="config.js?v=20261215c"></script>
+<script src="finale.js?v=20261215c"></script>
 <script>
 const KEY = "blindtest_player";
 const app = document.getElementById("app");
@@ -80,7 +80,7 @@ function render() {
   document.getElementById("who").textContent = me ? "👤 " + me.name : "";
   // On évite de reconstruire l'écran (et de perdre la saisie) si rien n'a changé.
   const key = me
-    ? JSON.stringify([s.status, s.final, s.quiz_id, s.current_q, s.answers_open, s.prompt, s.my_choice, s.correct_index, s.players_count, s.me?.score, s.me?.rank, s.leaderboard?.map((p) => p.id + ":" + p.score).join()])
+    ? JSON.stringify([s.status, s.final, s.quiz_id, s.current_q, s.answers_open, s.prompt, s.listen?.at,s.my_choice, s.correct_index, s.players_count, s.me?.score, s.me?.rank, s.leaderboard?.map((p) => p.id + ":" + p.score).join()])
     : JSON.stringify(["join", s.status === "lobby", s.status === "finished", s.final, s.leaderboard?.length]);
   if (key === lastRenderKey) return;
   lastRenderKey = key;
@@ -180,7 +180,36 @@ function questionHeader() {
 }
 
 // Mode paroles, pendant l'écoute : pas encore de propositions (elles arrivent quand la musique s'arrête).
+// Fait défiler le karaoké d'écoute au rythme de la chanson (position partagée par la page animateur).
+let pkIdx = -2;
+function pkTick() {
+  const box = document.getElementById("pkBox"), track = document.getElementById("pkTrack");
+  if (!box || !track || !state.listen) return;
+  const idx = lineAt(state.listen.lines, listenPos(state, clockOffset));
+  if (idx === pkIdx) return;
+  pkIdx = idx;
+  const rows = track.children;
+  for (let i = 0; i < rows.length - 1; i++) rows[i].className = "pk-l" + (i < idx ? " past" : i === idx ? " cur" : "");
+  const ref = rows[Math.max(idx, 0)];
+  track.style.transform = `translateY(${-Math.max(0, ref.offsetTop - box.clientHeight * 0.4)}px)`;
+}
+
 function renderListening() {
+  const L = state.listen?.lines || [];
+  if (L.length) {
+    app.innerHTML = `
+      <div class="pop">
+        ${questionHeader()}
+        <div class="card">
+          <div class="pk-box" id="pkBox"><div class="pk-track" id="pkTrack">
+            ${L.map((l) => `<div class="pk-l">${esc(l.text) || "♪"}</div>`).join("")}<div class="pk-l next">♪ … ? … ♪</div>
+          </div></div>
+          <p class="muted small" style="margin:.6rem 0 0;text-align:center">🎧 La musique va s'arrêter d'un coup : trouve la suite !</p>
+        </div>
+      </div>`;
+    pkIdx = -2; pkTick(); timerHandle = setInterval(pkTick, 150);
+    return;
+  }
   app.innerHTML = `
     <div class="pop">
       ${questionHeader()}

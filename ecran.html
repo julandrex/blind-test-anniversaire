@@ -7,7 +7,7 @@
 <title>Blind Test – Écran</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215b">
+<link rel="stylesheet" href="style.css?v=20261215c">
 <style>
   /* Page à projeter sur la TV : jamais de titre de chanson ni de bonne réponse avant la révélation. */
   html { font-size: clamp(14px, 1.35vw, 26px); }
@@ -184,8 +184,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=20261215b"></script>
-<script src="finale.js?v=20261215b"></script>
+<script src="config.js?v=20261215c"></script>
+<script src="finale.js?v=20261215c"></script>
 <script>
 const SHAPES = ["▲", "◆", "●", "■"];
 const view = document.getElementById("view");
@@ -372,7 +372,7 @@ function render() {
   if (st.current_q !== cdFrom) showCountdown(0);
   tease();
   document.getElementById("miniQr").hidden = st.status !== "question" && st.status !== "reveal";
-  const k = JSON.stringify([st.status, st.final, st.quiz_id, st.current_q, st.answers_open, st.prompt, lyrQ?.qid === st.current_q ? lyrQ.lines.length : -1,
+  const k = JSON.stringify([st.status, st.final, st.quiz_id, st.current_q, st.answers_open, st.prompt, lyrQ?.qid === st.current_q ? lyrQ.lines.length : -1, st.listen?.at,
     st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines,
     st.status === "reveal" && ex.qpos === st.current_q ? (ex.winners || []).length : null,
     st.status === "lobby" ? (st.top || []).map((p) => p.id + ":" + p.score) : null,
@@ -496,8 +496,11 @@ function renderQuestion() {
 
 // ---------- Mode « Retrouver les paroles » ----------
 // Pendant l'écoute : les lignes déjà chantées défilent ; la ligne suivante reste un mystère.
+// Lignes : message direct de la page animateur (même ordinateur), sinon celles partagées par la base.
+const listenLines = () => lyrQ?.qid === st.current_q ? lyrQ.lines : st.listen?.lines || null;
+
 function renderListen(q) {
-  const lines = lyrQ?.qid === st.current_q ? lyrQ.lines : null;
+  const lines = listenLines();
   view.innerHTML = `
     <div class="lyr-listen pop">
       <div class="ask">${askLabel(q.kind)} ${levelTag(q.level)}</div>
@@ -515,12 +518,11 @@ function renderListen(q) {
 
 function listenTick() {
   const box = document.getElementById("klines"), track = document.getElementById("ktrack");
-  if (!box || !track || lyrQ?.qid !== st.current_q) return;
-  let idx = -1;
-  if (now && now.qid === st.current_q) {
-    const pos = (now.progress_ms + (now.is_playing ? Date.now() - now.at : 0)) / 1000 + 0.15;
-    for (let i = 0; i < lyrQ.lines.length && lyrQ.lines[i].t <= pos; i++) idx = i;
-  }
+  const lines = listenLines();
+  if (!box || !track || !lines) return;
+  const pos = now && now.qid === st.current_q ? (now.progress_ms + (now.is_playing ? Date.now() - now.at : 0)) / 1000
+    : listenPos(st, clockOffset);
+  const idx = lineAt(lines, pos);
   if (idx === kIdx) return;
   kIdx = idx;
   const rows = track.children;

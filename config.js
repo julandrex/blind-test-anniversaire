@@ -31,6 +31,11 @@ window.LEVELS = {
   hard: { label: "Difficile", icon: "🔴", color: "#ff4d6d" },
 };
 // Ligne à compléter : chaque « ___ » devient une case vide.
+// Karaoké d'écoute partagé par la base : position de lecture (s) d'après l'horloge du serveur.
+window.listenPos = (s, clockOffset) => s?.listen?.at
+  ? (s.listen.pos_ms + Date.now() + clockOffset - new Date(s.listen.at).getTime()) / 1000 : null;
+// Indice de la ligne en cours (-1 avant la première).
+window.lineAt = (lines, pos) => { let i = -1; if (pos != null) while (i + 1 < lines.length && lines[i + 1].t <= pos + 0.15) i++; return i; };
 window.promptHtml = (text) => esc(text || "___").replace(/_{3,}/g, '<span class="gap"></span>');
 window.levelTag = (level) => {
   const l = LEVELS[level];
