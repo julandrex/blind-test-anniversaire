@@ -21,7 +21,7 @@ window.quizDb = supabase.createClient(QUIZ_CONFIG.supabaseUrl, QUIZ_CONFIG.supab
 window.askLabel = (kind) => ({
   artist: "🎤 Qui chante ?", movie: "🎬 De quel film ?", series: "📺 De quelle série ?",
   original: "🎙️ Qui chantait l'original ?", year: "📅 En quelle année est sortie l'original ?",
-  lyrics: "📝 Retrouve les paroles !",
+  lyrics: "📝 Retrouve les paroles !", actor: "🎭 Qui est la vedette du film ?",
 }[kind] || "🎶 Quel est le titre ?");
 
 // Mode « Retrouver les paroles » : niveau de la question (facile, moyen, difficile).
