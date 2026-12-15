@@ -220,12 +220,17 @@ window.BTSpotify = (() => {
       try { p = await api("GET", "/me/player"); } catch {}
       const t1 = Date.now();
       if (stopJob !== job) return;
-      if (!p?.item || p.item.id !== id || !p.is_playing) {
+      if (!p?.item || !p.is_playing) {
         if (++misses > 40) { stopJob = null; msg = "Arrêt automatique abandonné : la chanson ne joue pas. Utilise le bouton ⏸ Arrêter et ouvrir."; renderStatus(); return; }
         await sleep(300); continue;
       }
       misses = 0;
-      const posNow = p.progress_ms + (t1 - t0) / 2 + (Date.now() - t1);
+      // Spotify remplace parfois la piste demandée par une autre version du même titre (identifiant différent,
+      // ancien identifiant dans linked_from). Si l'identifiant ne correspond pas, on ne se fie pas à la position
+      // renvoyée : on compte le temps écoulé depuis le lancement, la chanson est quand même arrêtée à l'heure.
+      const same = p.item.id === id || p.item.linked_from?.id === id;
+      const posNow = same ? p.progress_ms + (t1 - t0) / 2 + (Date.now() - t1)
+                          : plan.start_ms + (Date.now() - playAt);
       // Karaoké des téléphones (et de l'écran TV s'il est sur un autre appareil) : position de lecture partagée.
       if (!shared && posNow >= plan.start_ms - 2000 && posNow < plan.stop_ms) {
         shared = true;
