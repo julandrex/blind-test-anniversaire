@@ -347,6 +347,12 @@ window.BTSpotify = (() => {
       const end = (c) => c.lines[c.lines.length - 1].t;
       // Sans correspondance exacte : la version dont la durée est la plus proche.
       if (best.x !== exact) best = cands.slice().sort((a, b) => Math.abs(a.x.duration - dur) - Math.abs(b.x.duration - dur))[0];
+      // Plusieurs fiches ont parfois la même durée et LRCLIB en renvoie une au hasard, parfois décalée
+      // (ex. Mon mec à moi : première ligne 11 s trop tard). Si la plupart des versions démarrent
+      // à un autre moment (plus de 3 s d'écart), on suit la majorité.
+      const t0 = (c) => c.lines[0].t, near = (c) => cands.filter((o) => Math.abs(t0(o) - t0(c)) <= 1.5).length;
+      const top = cands.reduce((a, c) => near(c) > near(a) ? c : a, best);
+      if (Math.abs(t0(top) - t0(best)) > 3 && near(top) >= 2 * near(best)) best = top;
       // Certaines fiches portent la bonne durée mais les paroles d'une version plus courte (ex. La tribu de Dana) :
       // si d'autres vont nettement plus loin dans la chanson (30 s de plus, sans dépasser la fin),
       // on prend la version la plus répandue parmi elles (même heure de première ligne).
