@@ -574,5 +574,5 @@ window.BTSpotify = (() => {
   const lyricInfo = () => lyricQ && { found: lyricQ.plan.found, start: fmtTime(lyricQ.plan.start_ms), stop: fmtTime(lyricQ.plan.stop_ms), armed: !!stopJob };
 
   return { init, onState, afterAction, play, prepareLyrics, stopAndOpen, startLyricQuestion, lyricInfo, connected: () => !!tok,
-           countdown: (n) => send({ type: "countdown", n }) };
+           countdown: (n) => send({ type: "countdown", n }), revealCountdown: (n) => send({ type: "revealcd", n }) };
 })();

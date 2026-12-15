@@ -4,8 +4,10 @@
 window.QUIZ_CONFIG = {
   supabaseUrl: "https://eebmedpowzrpccbfijje.supabase.co",
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVlYm1lZHBvd3pycGNjYmZpamplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMyOTAwNTEsImV4cCI6MjEwODg2NjA1MX0.GO_QU0KOfOonxv3aJ4iZs-DiD0FF1cM7elR15kyvCnE",
-  // Durée (s) pendant laquelle le bonus de rapidité diminue — doit correspondre à private.score_for
+  // Durée (s) du chrono : les points baissent de 500 à 100 pendant ce temps — doit correspondre à private.score_for
   bonusSeconds: 30,
+  // Bouton « Révéler avec chrono » : durée (s) du compte à rebours affiché sur l'écran TV avant la révélation
+  revealCountdown: 5,
   // Adresse publique de la page invités (utilisée pour le QR code). Vide = déduite de l'adresse actuelle.
   publicUrl: "https://julandrex.github.io/blind-test-anniversaire/"
 };
@@ -21,7 +23,7 @@ window.quizDb = supabase.createClient(QUIZ_CONFIG.supabaseUrl, QUIZ_CONFIG.supab
 window.askLabel = (kind) => ({
   artist: "🎤 Qui chante ?", movie: "🎬 De quel film ?", series: "📺 De quelle série ?",
   original: "🎙️ Qui chantait l'original ?", year: "📅 En quelle année est sortie l'original ?",
-  lyrics: "📝 Retrouve les paroles !", actor: "🎭 Qui est la vedette du film ?",
+  lyrics: "📝 Retrouve les paroles !", actor: "🎭 Qui est la vedette du film ?", dj: "🎧 Qui mixe ?",
 }[kind] || "🎶 Quel est le titre ?");
 
 // Mode « Retrouver les paroles » : niveau de la question (facile, moyen, difficile).
@@ -35,6 +37,9 @@ window.LEVELS = {
 window.answerLimit = (q) => (q?.level === "easy" ? 10 : null);
 // Durée de la barre de temps : le temps limite, sinon la durée du bonus de rapidité.
 window.timeWindow = (q) => answerLimit(q) || QUIZ_CONFIG.bonusSeconds;
+// Points d'une bonne réponse donnée après `secs` secondes : 500 pendant 2 s, puis baisse régulière
+// jusqu'à 100 à la fin du chrono, 100 ensuite. Doit correspondre à private.score_for (bareme_points.sql).
+window.pointsAt = (secs, q) => Math.max(100, 500 - Math.floor(Math.max(0, secs - 2) * 400 / Math.max(timeWindow(q) - 2, 1)));
 // Karaoké d'écoute partagé par la base : position de lecture (s) d'après l'horloge du serveur.
 window.listenPos = (s, clockOffset) => s?.listen?.at
   ? (s.listen.pos_ms + Date.now() + clockOffset - new Date(s.listen.at).getTime()) / 1000 : null;

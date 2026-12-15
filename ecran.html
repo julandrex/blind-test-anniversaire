@@ -7,7 +7,7 @@
 <title>Blind Test – Écran</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215f">
+<link rel="stylesheet" href="style.css?v=20261215g">
 <style>
   /* Page à projeter sur la TV : jamais de titre de chanson ni de bonne réponse avant la révélation. */
   html { font-size: clamp(14px, 1.35vw, 26px); }
@@ -167,6 +167,11 @@
   mark.ans { background: var(--accent2); color: #2a1650; border-radius: .4rem; padding: 0 .3rem; }
   #countdown { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: var(--bg); }
   #countdown[hidden] { display: none; }
+  #revealCd { position: fixed; top: 1rem; left: 56%; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: .8rem;
+              padding: .5rem 1.6rem; border-radius: 999px; background: var(--accent2); color: #2a1650; font-weight: 800; font-size: 1.6rem;
+              box-shadow: 0 .6rem 2rem #0008; }
+  #revealCd[hidden] { display: none; }
+  #revealCd b { font-size: 3.2rem; line-height: 1; min-width: 1.2ch; text-align: center; }
   #countdown b { font-size: 16rem; font-weight: 800; line-height: 1; color: var(--accent2); }
   @media (prefers-reduced-motion: reduce) { .klines .track { transition: none; } }
   @media (max-width: 800px) {
@@ -180,12 +185,13 @@
   <div id="view"><p class="center muted">Chargement…</p></div>
 </main>
 <div id="countdown" hidden><b id="cdNum"></b></div>
+<div id="revealCd" hidden><span>⏱ Révélation dans</span><b id="rcNum"></b></div>
 <div id="tease" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=20261215f"></script>
-<script src="finale.js?v=20261215f"></script>
+<script src="config.js?v=20261215g"></script>
+<script src="finale.js?v=20261215g"></script>
 <script>
 const SHAPES = ["▲", "◆", "●", "■"];
 const view = document.getElementById("view");
@@ -203,6 +209,7 @@ if (tv) {
     if (m.type === "lyricq") { lyrQ = m; if (st) render(); }
     if (m.type === "now") now = m;
     if (m.type === "countdown") showCountdown(m.n);
+    if (m.type === "revealcd") showRevealCd(m.n);
   };
   tv.postMessage({ type: "hello" });
 }
@@ -368,8 +375,22 @@ function revealHtml(q) {
       `<li><span class="rk">${p.rank}</span>${avatarTag(p.id, p.name)}<span class="nm">${esc(p.name)}</span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>`;
 }
 
+// Chrono avant la révélation : bandeau en haut, la question reste visible. S'efface à la révélation
+// (ou seul au bout de 1,8 s si la page animateur ne donne plus de nouvelles).
+let rcTimer = null;
+const rcBox = document.getElementById("revealCd"), rcNum = document.getElementById("rcNum");
+function showRevealCd(n) {
+  clearTimeout(rcTimer);
+  rcBox.hidden = !n || st?.status !== "question";
+  if (rcBox.hidden) return;
+  rcNum.textContent = +n;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) rcNum.animate([{ transform: "scale(1.4)" }, { transform: "scale(1)" }], { duration: 300, easing: "ease-out" });
+  rcTimer = setTimeout(() => rcBox.hidden = true, 1800);
+}
+
 function render() {
   if (st.current_q !== cdFrom) showCountdown(0);
+  if (st.status !== "question") showRevealCd(0);
   tease();
   document.getElementById("miniQr").hidden = st.status !== "question" && st.status !== "reveal";
   const k = JSON.stringify([st.status, st.final, st.quiz_id, st.current_q, st.answers_open, st.prompt, lyrQ?.qid === st.current_q ? lyrQ.lines.length : -1, st.listen?.at,

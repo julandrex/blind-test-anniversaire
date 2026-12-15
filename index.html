@@ -7,7 +7,7 @@
 <title>Blind Test Anniversaire</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215f">
+<link rel="stylesheet" href="style.css?v=20261215g">
 <style>
   main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -40,8 +40,8 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261215f"></script>
-<script src="finale.js?v=20261215f"></script>
+<script src="config.js?v=20261215g"></script>
+<script src="finale.js?v=20261215g"></script>
 <script>
 const KEY = "blindtest_player";
 const app = document.getElementById("app");
@@ -165,7 +165,7 @@ function renderLobby() {
     <div class="card small muted">
       <b style="color:var(--text)">Règles :</b> une chanson passe, tu choisis parmi 4 réponses
       (l'artiste, le titre, le film, la série…). Une seule réponse possible, pas de retour en arrière !
-      Bonne réponse = 500 pts + jusqu'à 500 pts de bonus si tu es rapide.
+      Bonne réponse = 500 pts si tu réponds dans les 2 premières secondes, puis de moins en moins, jusqu'à 100 pts. Mauvaise réponse = 0.
     </div>`;
 }
 
@@ -269,10 +269,10 @@ function tickTimer(frozen) {
       }
       return;
     }
-    el.textContent = `⏱ ${Math.ceil(limit - secs)} s · bonus ${Math.round(left * 500)} pts`;
+    el.textContent = `⏱ ${Math.ceil(limit - secs)} s · ${pointsAt(secs, state.question)} pts en jeu`;
     return;
   }
-  el.textContent =left > 0 ? `Bonus rapidité : ${Math.round(left * 500)} pts` : "Plus de bonus, mais il est encore temps !";
+  el.textContent = left > 0 ? `${pointsAt(secs, state.question)} pts en jeu` : "Encore 100 pts à prendre, vite !";
 }
 
 async function answer(i) {

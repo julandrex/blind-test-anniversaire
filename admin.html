@@ -7,7 +7,7 @@
 <title>Blind Test – Animateur</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215f">
+<link rel="stylesheet" href="style.css?v=20261215g">
 <style>
   main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -104,9 +104,9 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261215f"></script>
-<script src="finale.js?v=20261215f"></script>
-<script src="spotify.js?v=20261215f"></script>
+<script src="config.js?v=20261215g"></script>
+<script src="finale.js?v=20261215g"></script>
+<script src="spotify.js?v=20261215g"></script>
 <script>
 const PIN_KEY = "blindtest_admin_pin";
 const SHAPES = ["▲", "◆", "●", "■"];
@@ -177,6 +177,23 @@ async function nextWithCountdown() {
   counting = false;
   if (same()) return act("next"); // l'écran TV retire le décompte dès qu'il reçoit la nouvelle question
   BTSpotify.countdown(0);
+  stageKey = ""; renderStage();
+}
+
+// Révélation avec chrono : compte à rebours sur l'écran TV (les invités peuvent encore répondre), puis révélation.
+// Annulé si la question change entre-temps (révélation directe, question suivante, clôture).
+async function revealWithCountdown() {
+  if (busy || counting || st.status !== "question") return;
+  counting = true;
+  const from = st.current_q, same = () => st.current_q === from && st.status === "question";
+  for (let n = QUIZ_CONFIG.revealCountdown; n > 0 && same(); n--) {
+    BTSpotify.revealCountdown(n);
+    const b = $("revealCd"); if (b) { b.textContent = `⏱ Révélation dans ${n}…`; b.disabled = true; }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  counting = false;
+  BTSpotify.revealCountdown(0);
+  if (same()) return act("reveal");
   stageKey = ""; renderStage();
 }
 
@@ -386,12 +403,13 @@ function renderStage() {
       </div>`).join("")}</div>
     <p class="hint">La bonne réponse est cochée ✓ (visible uniquement ici). Les compteurs indiquent combien de joueurs ont choisi chaque réponse.</p>
     <div class="controls">
-      ${reveal ? "" : `<button class="btn yellow" id="reveal">👀 Révéler la réponse <kbd>R</kbd></button>`}
+      ${reveal ? "" : `<button class="btn yellow" id="revealCd">⏱ Révéler avec chrono (${QUIZ_CONFIG.revealCountdown} s) <kbd>C</kbd></button>
+        <button class="btn ghost" id="reveal">👀 Révéler tout de suite <kbd>R</kbd></button>`}
       <button class="btn ${reveal ? "green" : "ghost"}" id="next">${last ? "🏁 Terminer ce blind test" : "⏭ Question suivante"} <kbd>N</kbd></button>
       <button class="btn red" id="finish" style="margin-left:auto">⏹ Clôturer ce blind test</button>
     </div>
     ${last ? "" : trackBox(s.next_question, "Chanson suivante", "next")}`;
-  if (!reveal) $("reveal").onclick = () => act("reveal");
+  if (!reveal) { $("reveal").onclick = () => act("reveal"); $("revealCd").onclick = revealWithCountdown; }
   if (closed) $("openNow").onclick = () => BTSpotify.stopAndOpen(false);
   $("next").onclick = nextWithCountdown;
   $("finish").onclick = () => confirm("Clôturer ce blind test maintenant ? Tu pourras ensuite enchaîner avec un autre blind test (les points s'additionnent) ou faire la clôture finale.") && act("finish");
@@ -427,6 +445,7 @@ document.addEventListener("keydown", (e) => {
   if (!st || e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === "r" && st.status === "question") act("reveal");
+  if (k === "c" && st.status === "question") revealWithCountdown();
   if (k === "o" && st.status === "question" && st.question?.kind === "lyrics" && !st.answers_open) BTSpotify.stopAndOpen(false);
   if (k === "n" && (st.status === "question" || st.status === "reveal")) nextWithCountdown();
 });
