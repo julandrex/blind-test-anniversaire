@@ -7,7 +7,7 @@
 <title>Blind Test Anniversaire</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215h">
+<link rel="stylesheet" href="style.css?v=20261215i">
 <style>
   main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -38,10 +38,11 @@
   </header>
   <div id="app"><p class="center muted">Chargement…</p></div>
 </main>
+<div id="revealCd" class="phone" hidden role="status" aria-live="polite"><span>⏱ Révélation dans</span><b id="rcNum"></b></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261215h"></script>
-<script src="finale.js?v=20261215h"></script>
+<script src="config.js?v=20261215i"></script>
+<script src="finale.js?v=20261215i"></script>
 <script>
 const KEY = "blindtest_player";
 const app = document.getElementById("app");
@@ -324,6 +325,18 @@ function renderFinished() {
   renderFinale(document.getElementById("fin"), lb, { played: state.played, mine: myId, restMax: 60,
     mineText: mine ? `Tu termines <b>${ord(mine.rank)}</b> avec <b>${mine.score} pts</b> (${mine.good} bonne${mine.good > 1 ? "s" : ""} réponse${mine.good > 1 ? "s" : ""}) !` : "" });
 }
+
+// Chrono de révélation lancé par l'animateur : même heure de fin pour tous (heure du serveur).
+const rcBox = document.getElementById("revealCd"), rcNum = document.getElementById("rcNum");
+setInterval(() => {
+  const at = me && state?.status === "question" && state.reveal_at ? new Date(state.reveal_at).getTime() : 0;
+  const left = at ? Math.ceil((at - Date.now() - clockOffset) / 1000) : 0;
+  rcBox.hidden = left <= 0;
+  if (left > 0 && rcNum.textContent !== String(left)) {
+    rcNum.textContent = left;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) rcNum.animate([{ transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 300, easing: "ease-out" });
+  }
+}, 200);
 
 watchGame(refresh, 2500);
 </script>

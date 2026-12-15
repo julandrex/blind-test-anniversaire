@@ -162,3 +162,10 @@ input:focus { border-color: var(--accent); }
 .listen .eq i:nth-child(4) { animation-delay: -.15s; background: var(--accent); }
 @keyframes eq { 0%, 100% { height: 20%; } 50% { height: 100%; } }
 @media (prefers-reduced-motion: reduce) { .prompt .gap, .listen .eq i { animation: none; } .listen .eq i { height: 60%; } }
+
+/* Chrono de révélation sur le téléphone */
+#revealCd.phone { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 10px;
+            padding: 6px 18px; border-radius: 999px; background: var(--accent2); color: #2a1650; font-weight: 800; font-size: 1.05rem;
+            box-shadow: 0 8px 24px #0008; white-space: nowrap; }
+#revealCd.phone[hidden] { display: none; }
+#revealCd.phone b { font-size: 2rem; line-height: 1; min-width: 1.2ch; text-align: center; }
