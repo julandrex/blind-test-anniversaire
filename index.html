@@ -7,7 +7,7 @@
 <title>Blind Test Anniversaire</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261206a">
+<link rel="stylesheet" href="style.css?v=20261215b">
 <style>
   main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -40,8 +40,8 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261206a"></script>
-<script src="finale.js?v=20261206a"></script>
+<script src="config.js?v=20261215b"></script>
+<script src="finale.js?v=20261215b"></script>
 <script>
 const KEY = "blindtest_player";
 const app = document.getElementById("app");
@@ -62,6 +62,7 @@ const ERRORS = {
   NAME_INVALID: "Entre un nom de 1 à 20 caractères.",
   GAME_FINISHED: "Le quiz est déjà terminé.",
   TOO_LATE: "Trop tard, la réponse est déjà révélée !",
+  NOT_OPEN: "Attends que la musique s'arrête !",
 };
 const errMsg = (e) => { const m = e?.message || ""; for (const k in ERRORS) if (m.includes(k)) return ERRORS[k]; return "Oups, problème de connexion. Réessaie."; };
 
@@ -79,7 +80,7 @@ function render() {
   document.getElementById("who").textContent = me ? "👤 " + me.name : "";
   // On évite de reconstruire l'écran (et de perdre la saisie) si rien n'a changé.
   const key = me
-    ? JSON.stringify([s.status, s.final, s.quiz_id, s.current_q, s.my_choice, s.correct_index, s.players_count, s.me?.score, s.me?.rank, s.leaderboard?.map((p) => p.id + ":" + p.score).join()])
+    ? JSON.stringify([s.status, s.final, s.quiz_id, s.current_q, s.answers_open, s.prompt, s.my_choice, s.correct_index, s.players_count, s.me?.score, s.me?.rank, s.leaderboard?.map((p) => p.id + ":" + p.score).join()])
     : JSON.stringify(["join", s.status === "lobby", s.status === "finished", s.final, s.leaderboard?.length]);
   if (key === lastRenderKey) return;
   lastRenderKey = key;
@@ -170,11 +171,26 @@ function renderLobby() {
 function questionHeader() {
   const q = state.question;
   return `
-    <div class="qhead"><span class="pill">Question ${state.current_q} / ${state.total_q}</span>
-      <span class="small muted" id="elapsed"></span></div>
+    <div class="qhead"><span class="pill" style="white-space:nowrap">${q.level ? "Q" : "Question"} ${state.current_q} / ${state.total_q}</span>
+      ${levelTag(q.level)}<span class="small muted" id="elapsed" style="margin-left:auto;text-align:right"></span></div>
     ${state.quiz_name ? `<div class="small muted" style="margin-bottom:6px">🎵 ${esc(state.quiz_name)}</div>` : ""}
     <div class="ask">${askLabel(q.kind)}</div>
+    ${q.kind === "lyrics" && state.answers_open ? `<div class="card prompt" style="font-size:1.25rem;margin:-4px 0 14px;padding:14px 16px">« ${promptHtml(state.prompt)} »</div>` : ""}
     ${q.image ? `<p class="small muted" style="margin:-8px 0 12px">👀 Regarde l'écran : l'image se dévoile petit à petit.</p>` : ""}`;
+}
+
+// Mode paroles, pendant l'écoute : pas encore de propositions (elles arrivent quand la musique s'arrête).
+function renderListening() {
+  app.innerHTML = `
+    <div class="pop">
+      ${questionHeader()}
+      <div class="card listen">
+        <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div style="font-size:1.2rem;font-weight:800">Écoute bien les paroles…</div>
+        <p class="muted" style="margin:.5rem 0 0">La musique va s'arrêter d'un coup : il faudra trouver le ou les mots qui suivent.
+          Les propositions et le chrono arrivent à ce moment-là ⏱️</p>
+      </div>
+    </div>`;
 }
 
 function choicesHtml(opts) {
@@ -188,6 +204,7 @@ function choicesHtml(opts) {
 }
 
 function renderQuestion() {
+  if (state.answers_open === false || !state.question.choices) return renderListening();
   const answered = state.my_choice != null;
   app.innerHTML = `
     <div class="pop">

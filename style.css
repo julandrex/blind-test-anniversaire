@@ -138,3 +138,18 @@ input:focus { border-color: var(--accent); }
 .fin-list .gain { font-weight: 800; color: var(--ok); font-variant-numeric: tabular-nums; }
 .fin-list .sc, .fin-rest .sc { min-width: 4.6ch; text-align: right; }
 @media (prefers-reduced-motion: reduce) { .fin-who, .fin-rest { transition: none; } }
+
+/* ---------- Mode « Retrouver les paroles » ---------- */
+.pill.lvl { text-transform: none; letter-spacing: 0; white-space: nowrap; }
+/* Ligne à compléter : les mots cachés sont des cases vides */
+.prompt { font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.prompt .gap { display: inline-block; min-width: 3.2em; border-bottom: .14em solid var(--accent2); margin: 0 .12em; transform: translateY(-.15em);
+               animation: gapBlink 1.2s ease-in-out infinite; }
+@keyframes gapBlink { 50% { border-color: transparent; } }
+.listen { text-align: center; padding: 26px 10px; }
+.listen .eq { display: inline-flex; gap: 6px; align-items: flex-end; height: 46px; margin-bottom: 12px; }
+.listen .eq i { width: 9px; border-radius: 4px; background: var(--accent2); animation: eq 0.9s ease-in-out infinite; }
+.listen .eq i:nth-child(2) { animation-delay: -.3s; background: var(--accent); } .listen .eq i:nth-child(3) { animation-delay: -.6s; }
+.listen .eq i:nth-child(4) { animation-delay: -.15s; background: var(--accent); }
+@keyframes eq { 0%, 100% { height: 20%; } 50% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .prompt .gap, .listen .eq i { animation: none; } .listen .eq i { height: 60%; } }

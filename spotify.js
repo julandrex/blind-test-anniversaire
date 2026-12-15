@@ -14,7 +14,7 @@ window.BTSpotify = (() => {
   const tv = "BroadcastChannel" in window ? new BroadcastChannel("blindtest-tv") : null;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  let panel, getState, rpc;
+  let panel, getState, rpc, opener;
   let tok = (() => { try { return JSON.parse(LS.get(K.tok)); } catch { return null; } })();
   let device = null, deviceName = "", playing = false, msg = "", lastSent = null;
   let lyricsQid = null, lyricsCur = null, polling = false, clock = null;
@@ -123,9 +123,10 @@ window.BTSpotify = (() => {
       playing = false; render(); return;
     }
     const body = { uris: [uriOf(q)], position_ms: positionMs };
+    let ok = false;
     try {
       await api("PUT", "/me/player/play" + (device ? "?device_id=" + device : ""), body);
-      msg = ""; playing = true;
+      msg = ""; playing = ok = true;
     } catch (e) {
       try {
         if (e.status !== 404 && e.status !== 403 && e.status !== 502) throw e;
@@ -133,10 +134,110 @@ window.BTSpotify = (() => {
         await api("PUT", "/me/player", { device_ids: [device], play: false });
         await sleep(600);
         await api("PUT", "/me/player/play?device_id=" + device, body);
-        msg = ""; playing = true;
+        msg = ""; playing = ok = true;
       } catch (e2) { msg = explain(e2); }
     }
     render();
+    return ok;
+  }
+
+  // ---------- Mode « Retrouver les paroles » ----------
+  // La question donne les mots à trouver (bonne réponse) et le moment approximatif de leur ligne (lyric_t).
+  // On retrouve la ligne exacte dans les paroles synchronisées : la chanson démarre un peu avant
+  // et s'arrête juste avant cette ligne ; les propositions et le chrono s'ouvrent à l'arrêt.
+  const PREROLL = { easy: 20, medium: 17, hard: 14 }; // secondes de musique avant l'arrêt
+  const STOP_MARGIN = 0.25;  // on coupe un quart de seconde avant le début de la ligne
+  const PAUSE_LEAD = 150;    // temps moyen (ms) pour que Spotify exécute la pause
+  const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+  let stopJob = null, lyricQ = null;
+
+  // Prépare la question : ligne visée, moments de départ et d'arrêt, ligne à trous.
+  function lyricPlan(q, lines) {
+    const answer = q.choices[q.correct_index], ans = norm(answer), k = answer.trim().split(/\s+/).length;
+    let idx = -1;
+    (lines || []).forEach((l, i) => {
+      const n = norm(l.text);
+      if (i > 0 && (n === ans || n.startsWith(ans + " "))
+          && (idx < 0 || Math.abs(l.t - q.lyric_t) < Math.abs(lines[idx].t - q.lyric_t))) idx = i;
+    });
+    if (idx >= 0 && Math.abs(lines[idx].t - q.lyric_t) > 15) idx = -1; // trop loin : autre passage de la chanson
+    const stop = Math.max(1, (idx >= 0 ? lines[idx].t : +q.lyric_t) - STOP_MARGIN);
+    // Départ au début d'une ligne, environ PREROLL secondes avant l'arrêt (ou au tout début de la chanson).
+    const want = stop - (PREROLL[q.level] || 17);
+    let start = 0;
+    if (want > 4) {
+      start = want;
+      if (lines) for (const l of lines) if (l.t <= want) start = l.t; else break;
+      start = Math.max(0, start - 0.8);
+    }
+    let prompt = Array(k).fill("___").join(" ");
+    if (idx >= 0) {
+      const rest = lines[idx].text.trim().split(/\s+/).slice(k).join(" ");
+      if (rest) prompt += q.level === "hard" ? " …" : " " + rest; // difficile : seulement les cases
+    }
+    return { idx, found: idx >= 0, start_ms: Math.round(start * 1000), stop_ms: Math.round(stop * 1000), prompt,
+             before: idx >= 0 ? lines.slice(0, idx) : (lines || []).filter((l) => l.t < stop) };
+  }
+
+  // Lance une question « paroles » : départ un peu avant, puis arrêt automatique juste avant les mots.
+  async function startLyricQuestion(q) {
+    const pos = getState?.()?.current_q;
+    stopJob = null;
+    const l = await fetchLyrics(q).catch(() => null);
+    const plan = lyricPlan(q, l?.lines);
+    lyricQ = { qid: q.id, pos, plan };
+    sendLyricQ();
+    renderStatus();
+    if (!tok) return; // sans Spotify : l'animateur arrête et ouvre les réponses à la main
+    const ok = await play(q, plan.start_ms);
+    if (!plan.found) msg = "⚠️ Ligne introuvable dans les paroles synchronisées : arrêt calculé sur le minutage prévu.";
+    if (ok && lyricQ?.qid === q.id) armStop(q, plan);
+    renderStatus();
+  }
+
+  // Écran TV : les lignes déjà chantées défilent ; la ligne à compléter et la suite restent cachées.
+  function sendLyricQ() {
+    if (!lyricQ) return;
+    send({ type: "lyricq", qid: lyricQ.pos, lines: lyricQ.plan.before.slice(-12), stop: lyricQ.plan.stop_ms / 1000 });
+  }
+
+  // Surveille la position de lecture et met en pause pile au bon moment (réglage affiné à chaque relevé).
+  async function armStop(q, plan) {
+    const job = stopJob = { qid: q.id };
+    const id = trackId(q);
+    let misses = 0;
+    while (stopJob === job) {
+      let p = null;
+      const t0 = Date.now();
+      try { p = await api("GET", "/me/player"); } catch {}
+      const t1 = Date.now();
+      if (stopJob !== job) return;
+      if (!p?.item || p.item.id !== id || !p.is_playing) {
+        if (++misses > 40) { stopJob = null; msg = "Arrêt automatique abandonné : la chanson ne joue pas. Utilise le bouton ⏸ Arrêter et ouvrir."; renderStatus(); return; }
+        await sleep(300); continue;
+      }
+      misses = 0;
+      const posNow = p.progress_ms + (t1 - t0) / 2 + (Date.now() - t1);
+      const left = plan.stop_ms - posNow;
+      if (left > 2500) { await sleep(Math.min(left - 1800, 5000)); continue; }
+      await sleep(Math.max(0, left - PAUSE_LEAD));
+      if (stopJob !== job) return;
+      return stopAndOpen(true);
+    }
+  }
+
+  // Pause + ouverture des réponses (automatique, ou bouton de secours de l'animateur).
+  async function stopAndOpen(auto) {
+    stopJob = null;
+    if (tok) {
+      try { await api("PUT", "/me/player/pause" + (device ? "?device_id=" + device : "")); } catch {}
+      playing = false;
+    }
+    const plan = lyricQ?.plan;
+    if (!auto) renderStatus();
+    send({ type: "lyricstop", qid: lyricQ?.pos });
+    await opener?.(plan?.prompt || "___");
   }
 
   // Pause / reprise selon l'état réel du lecteur (évite les refus « commande inutile » de Spotify).
@@ -318,6 +419,13 @@ window.BTSpotify = (() => {
   // ---------- Branchement sur la partie ----------
   // Appelé à chaque nouvel état reçu (rafraîchissement ou action).
   function onState(s) {
+    // Mode paroles : les paroles de la question suivante sont chargées d'avance (le départ doit être immédiat).
+    if (tok && s.next_question?.kind === "lyrics") fetchLyrics(s.next_question);
+    if (lyricQ && (s.status !== "question" || s.question?.id !== lyricQ.qid)) {
+      if (s.status !== "reveal" || s.question?.id !== lyricQ.qid) lyricQ = null;
+      stopJob = null;
+    }
+    if (stopJob && s.answers_open) stopJob = null; // ouvert entre-temps (bouton de secours)
     if ((s.status === "question" || s.status === "reveal") && s.question) {
       fetchLyrics(s.question); // préchargement
       fetchCover(s.question);
@@ -339,7 +447,22 @@ window.BTSpotify = (() => {
 
   // Appelé après un clic de l'animateur (Démarrer / Suivante…) : on change de chanson.
   function afterAction(prev, s) {
-    if (s.status === "question" && s.question && (prev?.status !== "question" || prev?.current_q !== s.current_q)) play(s.question);
+    const q = s.question;
+    if (s.status === "question" && q && (prev?.status !== "question" || prev?.current_q !== s.current_q)) {
+      if (q.kind === "lyrics" && !s.answers_open) startLyricQuestion(q); else play(q);
+    }
+    // Révélation d'une question « paroles » : la chanson reprend là où elle s'était arrêtée et chante la réponse.
+    if (s.status === "reveal" && prev?.status === "question" && q?.kind === "lyrics" && tok) {
+      stopJob = null;
+      api("PUT", "/me/player/play" + (device ? "?device_id=" + device : "")).then(() => { playing = true; renderStatus(); }).catch(() => {});
+    }
+  }
+
+  // Bouton « Relancer » : une question « paroles » encore fermée repart de son point de départ.
+  function restart() {
+    const s = getState(); const q = s?.question || s?.next_question;
+    if (!q) return;
+    if (s.status === "question" && q.kind === "lyrics" && !s.answers_open) startLyricQuestion(q); else play(q);
   }
 
   // ---------- Panneau ----------
@@ -392,7 +515,7 @@ window.BTSpotify = (() => {
       <p class="hint">La chanson se lance toute seule à chaque nouvelle question. <a href="#" id="spOut" style="color:var(--muted)">Déconnecter</a></p>`;
     panel.querySelector("#spToggle").onclick = toggle;
     // Relance la chanson en cours, ou à l'accueil la première chanson (pratique pour tester).
-    panel.querySelector("#spRestart").onclick = () => { const s = getState(); const q = s?.question || s?.next_question; if (q) play(q); };
+    panel.querySelector("#spRestart").onclick = restart;
     panel.querySelector("#spOut").onclick = (e) => { e.preventDefault(); disconnect(); };
     panel.querySelectorAll("[data-shift]").forEach((b) => b.onclick = () => shiftLyrics(+b.dataset.shift));
     panel.querySelector("#spBlock").onclick = blockLyrics;
@@ -405,6 +528,8 @@ window.BTSpotify = (() => {
     const s = getState?.();
     let lyr = "";
     if (s?.status === "reveal") lyr = lyricsCur && !lyricsCur.pending ? (lyricsCur.lines ? " · 🎤 paroles sur l'écran TV" : " · pas de paroles synchronisées") : " · recherche des paroles…";
+    if (s?.status === "question" && s.question?.kind === "lyrics" && !s.answers_open)
+      lyr = stopJob ? ` · ⏸ arrêt automatique à ${fmtTime(lyricQ?.plan.stop_ms)}` : lyricQ ? " · arrêt automatique en attente de la lecture" : " · préparation de la question…";
     st.textContent = (deviceName ? "Appareil : " + deviceName : "Appareil : celui où Spotify est ouvert") + lyr;
     panel.querySelector("#spToggle").textContent = playing ? "⏸ Pause" : "▶ Reprendre";
     panel.querySelector("#spMsg").textContent = msg;
@@ -412,8 +537,10 @@ window.BTSpotify = (() => {
     panel.querySelector("#spShiftVal").textContent = (shift > 0 ? "+" : shift < 0 ? "−" : "") + String(Math.abs(shift)).replace(".", ",") + " s";
   }
 
-  async function init(el, stateGetter, rpcCall) {
-    panel = el; getState = stateGetter; rpc = rpcCall;
+  const fmtTime = (ms) => { const s = Math.max(0, Math.round((ms || 0) / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+
+  async function init(el, stateGetter, rpcCall, opts = {}) {
+    panel = el; getState = stateGetter; rpc = rpcCall; opener = opts.onOpen;
     await handleRedirect();
     render();
     setInterval(poll, 1000);
@@ -421,8 +548,13 @@ window.BTSpotify = (() => {
       if (e.data?.type !== "hello") return;
       if (lyricsCur) send(lyricsCur);
       if (lastSent) send(lastSent);
+      sendLyricQ();
     };
   }
 
-  return { init, onState, afterAction, play, prepareLyrics, countdown: (n) => send({ type: "countdown", n }) };
+  // Infos pour la page animateur (question « paroles » en cours).
+  const lyricInfo = () => lyricQ && { found: lyricQ.plan.found, start: fmtTime(lyricQ.plan.start_ms), stop: fmtTime(lyricQ.plan.stop_ms), armed: !!stopJob };
+
+  return { init, onState, afterAction, play, prepareLyrics, stopAndOpen, startLyricQuestion, lyricInfo, connected: () => !!tok,
+           countdown: (n) => send({ type: "countdown", n }) };
 })();

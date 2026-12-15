@@ -7,7 +7,7 @@
 <title>Blind Test – Animateur</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261206a">
+<link rel="stylesheet" href="style.css?v=20261215b">
 <style>
   main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -104,9 +104,9 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261206a"></script>
-<script src="finale.js?v=20261206a"></script>
-<script src="spotify.js?v=20261206a"></script>
+<script src="config.js?v=20261215b"></script>
+<script src="finale.js?v=20261215b"></script>
+<script src="spotify.js?v=20261215b"></script>
 <script>
 const PIN_KEY = "blindtest_admin_pin";
 const SHAPES = ["▲", "◆", "●", "■"];
@@ -144,7 +144,7 @@ $("btnReplay").onclick = () => confirm("Rejouer : garder les joueurs mais remett
 let started = false, watching = false;
 function start(data) {
   $("login").hidden = true; $("dash").hidden = false;
-  if (!started) { started = true; BTSpotify.init($("spPanel"), () => st, call); }
+  if (!started) { started = true; BTSpotify.init($("spPanel"), () => st, call, { onOpen: openAnswers }); }
   apply(data);
   if (!watching) { watching = true; watchGame(refresh, 1500); }
 }
@@ -178,6 +178,12 @@ async function nextWithCountdown() {
   if (same()) return act("next"); // l'écran TV retire le décompte dès qu'il reçoit la nouvelle question
   BTSpotify.countdown(0);
   stageKey = ""; renderStage();
+}
+
+// Mode paroles : la musique vient de s'arrêter → propositions et chrono pour tout le monde.
+async function openAnswers(prompt) {
+  const d = await call("admin_open_answers", { p_prompt: prompt });
+  if (d) { stageKey = ""; apply(d); }
 }
 
 async function kick(id, name) {
@@ -305,7 +311,7 @@ function trackBox(q, label, cls) {
 function renderStage() {
   const s = st, q = s.question;
   // Le bloc principal n'est reconstruit que lorsqu'il change (les compteurs se mettent à jour à part).
-  const key = JSON.stringify([s.status, s.current_q, s.final, s.quiz_id]);
+  const key = JSON.stringify([s.status, s.current_q, s.final, s.quiz_id, s.answers_open]);
   if (key === stageKey) { updateCounts(); return; }
   stageKey = key;
   clearInterval(timerHandle);
@@ -356,13 +362,24 @@ function renderStage() {
   // question ou reveal
   const reveal = s.status === "reveal";
   const last = s.current_q >= s.total_q;
+  const lyr = q.kind === "lyrics", closed = lyr && !reveal && !s.answers_open;
   stage.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-      <span class="pill">🎵 ${esc(s.quiz_name || "")} · Question ${s.current_q} / ${s.total_q} · ${reveal ? "réponse révélée" : "en cours"}</span>
+      <span class="pill">🎵 ${esc(s.quiz_name || "")} · Question ${s.current_q} / ${s.total_q} · ${reveal ? "réponse révélée" : closed ? "écoute" : "en cours"}</span>
+      ${levelTag(q.level)}
       <span class="small muted" id="elapsed"></span>
     </div>
     ${trackBox(q, reveal ? "Chanson" : "▶ À lancer maintenant sur Spotify")}
     <h2>${askLabel(q.kind)}</h2>
+    ${lyr ? `<div class="card" style="margin:0 0 12px;padding:12px 14px">
+      ${closed
+        ? `<b>🎧 Écoute en cours :</b> les invités ne voient pas encore les propositions.
+           <div class="small muted" id="lyrInfo" style="margin-top:4px"></div>
+           <div class="controls" style="margin-top:10px"><button class="btn yellow" id="openNow">⏸ Arrêter et ouvrir les réponses <kbd>O</kbd></button></div>
+           <p class="hint" style="margin-top:6px">Normalement automatique. Bouton de secours si Spotify n'est pas connecté ou si l'arrêt n'a pas lieu.</p>`
+        : `<div class="small muted">Ligne affichée aux invités :</div><div class="prompt" style="font-size:1.15rem">« ${promptHtml(s.prompt)} »</div>
+           ${reveal ? `<div class="small muted" style="margin-top:4px">La chanson reprend et chante la réponse 🎤</div>` : ""}`}
+    </div>` : ""}
     <div class="choices" id="choices" style="grid-template-columns:1fr 1fr">${q.choices.map((c, i) => `
       <div class="choice c${i} ${i === q.correct_index ? "good" : (reveal ? "dim" : "")}">
         <span class="shape">${i === q.correct_index ? "✓" : SHAPES[i]}</span><span>${esc(c)}</span><span class="count" data-c="${i}"></span>
@@ -375,10 +392,21 @@ function renderStage() {
     </div>
     ${last ? "" : trackBox(s.next_question, "Chanson suivante", "next")}`;
   if (!reveal) $("reveal").onclick = () => act("reveal");
+  if (closed) $("openNow").onclick = () => BTSpotify.stopAndOpen(false);
   $("next").onclick = nextWithCountdown;
   $("finish").onclick = () => confirm("Clôturer ce blind test maintenant ? Tu pourras ensuite enchaîner avec un autre blind test (les points s'additionnent) ou faire la clôture finale.") && act("finish");
   updateCounts();
   if (!reveal) { tick(); timerHandle = setInterval(tick, 500); }
+}
+
+// Mode paroles : départ, arrêt prévu et état de l'arrêt automatique.
+function lyrTick() {
+  const el = $("lyrInfo"); if (!el) return;
+  const i = BTSpotify.lyricInfo();
+  el.textContent = !BTSpotify.connected()
+      ? `Spotify non connecté : lance la chanson toi-même${i ? ` à ${i.start}` : ""}, puis clique sur le bouton${i ? ` à ${i.stop}` : " au bon moment"}.`
+    : !i ? "Préparation (paroles synchronisées)…"
+    : `Départ à ${i.start}, arrêt à ${i.stop}${i.armed ? " · ⏸ arrêt automatique prêt" : ""}${i.found ? "" : " · ⚠️ ligne non retrouvée dans les paroles : minutage prévu utilisé"}`;
 }
 
 function updateCounts() {
@@ -387,6 +415,7 @@ function updateCounts() {
 }
 
 function tick() {
+  lyrTick();
   const el = $("elapsed"); if (!el || !st.q_started_at) return;
   const secs = Math.floor((Date.now() + clockOffset - new Date(st.q_started_at).getTime()) / 1000);
   el.textContent = `⏱ ${Math.max(0, secs)} s`;
@@ -397,6 +426,7 @@ document.addEventListener("keydown", (e) => {
   if (!st || e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === "r" && st.status === "question") act("reveal");
+  if (k === "o" && st.status === "question" && st.question?.kind === "lyrics" && !st.answers_open) BTSpotify.stopAndOpen(false);
   if (k === "n" && (st.status === "question" || st.status === "reveal")) nextWithCountdown();
 });
 

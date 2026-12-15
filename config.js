@@ -21,7 +21,21 @@ window.quizDb = supabase.createClient(QUIZ_CONFIG.supabaseUrl, QUIZ_CONFIG.supab
 window.askLabel = (kind) => ({
   artist: "🎤 Qui chante ?", movie: "🎬 De quel film ?", series: "📺 De quelle série ?",
   original: "🎙️ Qui chantait l'original ?", year: "📅 En quelle année est sortie l'original ?",
+  lyrics: "📝 Retrouve les paroles !",
 }[kind] || "🎶 Quel est le titre ?");
+
+// Mode « Retrouver les paroles » : niveau de la question (facile, moyen, difficile).
+window.LEVELS = {
+  easy: { label: "Facile", icon: "🟢", color: "#2fd47e" },
+  medium: { label: "Moyen", icon: "🟠", color: "#ff9f1c" },
+  hard: { label: "Difficile", icon: "🔴", color: "#ff4d6d" },
+};
+// Ligne à compléter : chaque « ___ » devient une case vide.
+window.promptHtml = (text) => esc(text || "___").replace(/_{3,}/g, '<span class="gap"></span>');
+window.levelTag = (level) => {
+  const l = LEVELS[level];
+  return l ? `<span class="pill lvl" style="color:${l.color};border-color:${l.color}88">${l.icon} ${l.label}</span>` : "";
+};
 
 window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 

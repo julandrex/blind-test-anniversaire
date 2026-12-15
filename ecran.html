@@ -7,7 +7,7 @@
 <title>Blind Test – Écran</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261206a">
+<link rel="stylesheet" href="style.css?v=20261215b">
 <style>
   /* Page à projeter sur la TV : jamais de titre de chanson ni de bonne réponse avant la révélation. */
   html { font-size: clamp(14px, 1.35vw, 26px); }
@@ -152,6 +152,19 @@
   #tease[hidden] { display: none; }
   @keyframes teaseIn { from { transform: translateX(-50%) translateY(-140%) rotate(-3deg); } }
   @media (prefers-reduced-motion: reduce) { #tease { animation: none; } }
+  /* Mode « Retrouver les paroles » */
+  .lyr-listen { max-width: 64rem; margin: 0 auto; width: 100%; padding-right: 8.6rem; }
+  .lyr-listen .ask { font-size: 2.6rem; margin: 0 0 1.2rem; }
+  .lyr-listen .klines { height: 22rem; }
+  .lyr-listen .kl { font-size: 2.2rem; }
+  .kl.next { color: var(--accent2); letter-spacing: .2em; }
+  .ask .pill.lvl { font-size: 1rem; vertical-align: middle; margin-left: .6rem; }
+  .lyr-prompt { font-size: 2.1rem; margin: 0 0 1.4rem; padding: 1rem 1.4rem; border-radius: 1.2rem;
+                background: linear-gradient(160deg, #1db95433, #0b3b2088); border: 1px solid #1db95466; }
+  .qa.lyr .ask { font-size: 2.2rem; margin: 0 0 .8rem; }
+  .qa.lyr .choice { min-height: 4.4rem; font-size: 1.55rem; padding: .7rem 1.2rem; }
+  .lyr-fill { font-size: 1.35rem; margin: 0 0 .7rem; }
+  mark.ans { background: var(--accent2); color: #2a1650; border-radius: .4rem; padding: 0 .3rem; }
   #countdown { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: var(--bg); }
   #countdown[hidden] { display: none; }
   #countdown b { font-size: 16rem; font-weight: 800; line-height: 1; color: var(--accent2); }
@@ -171,8 +184,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=20261206a"></script>
-<script src="finale.js?v=20261206a"></script>
+<script src="config.js?v=20261215b"></script>
+<script src="finale.js?v=20261215b"></script>
 <script>
 const SHAPES = ["▲", "◆", "●", "■"];
 const view = document.getElementById("view");
@@ -180,11 +193,14 @@ let st = null, clockOffset = 0, key = "", timer = null;
 
 // Paroles + position de lecture envoyées par la page animateur (même navigateur).
 let lyr = null, now = null, kIdx = -2;
+// Mode paroles : lignes déjà chantées avant l'arrêt (jamais la ligne à compléter ni la suite).
+let lyrQ = null;
 const tv = "BroadcastChannel" in window ? new BroadcastChannel("blindtest-tv") : null;
 if (tv) {
   tv.onmessage = (e) => {
     const m = e.data || {};
     if (m.type === "lyrics") { lyr = m; if (st) render(); }
+    if (m.type === "lyricq") { lyrQ = m; if (st) render(); }
     if (m.type === "now") now = m;
     if (m.type === "countdown") showCountdown(m.n);
   };
@@ -333,10 +349,14 @@ function updateAnswered() {
 }
 
 // Colonne de révélation : la bonne réponse seule, ceux qui l'ont trouvée (du plus rapide au plus lent), puis le top 5.
+// Ligne complétée à la révélation : les cases vides sont remplacées par la bonne réponse.
+const filledPrompt = (prompt, answer) => esc(prompt || "___").replace(/_{3,}(?:\s+_{3,})*/, `<mark class="ans">${esc(answer)}</mark>`).replace(/_{3,}/g, "");
+
 function revealHtml(q) {
   const w = ex.qpos === st.current_q ? (ex.winners || []) : [], max = 5, ci = st.correct_index;
   return `
-    <div class="ask">${askLabel(q.kind)}</div>
+    <div class="ask">${askLabel(q.kind)} ${levelTag(q.level)}</div>
+    ${q.kind === "lyrics" ? `<div class="prompt lyr-fill">« ${filledPrompt(st.prompt, q.choices[ci])} »</div>` : ""}
     <div class="choice c${ci} good solo"><span class="shape">${SHAPES[ci]}</span><span>${esc(q.choices[ci])}</span></div>
     <div class="winners"><h3>🏆 Ont trouvé · ${w.length} / ${st.players_count}</h3>
       ${w.length ? `<ol>${w.slice(0, max).map((p, i) =>
@@ -352,7 +372,8 @@ function render() {
   if (st.current_q !== cdFrom) showCountdown(0);
   tease();
   document.getElementById("miniQr").hidden = st.status !== "question" && st.status !== "reveal";
-  const k = JSON.stringify([st.status, st.final, st.quiz_id, st.current_q, st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines,
+  const k = JSON.stringify([st.status, st.final, st.quiz_id, st.current_q, st.answers_open, st.prompt, lyrQ?.qid === st.current_q ? lyrQ.lines.length : -1,
+    st.leaderboard?.length, hasLyrics(), lyr?.cover, st.question?.cover, !!lyr?.lines,
     st.status === "reveal" && ex.qpos === st.current_q ? (ex.winners || []).length : null,
     st.status === "lobby" ? (st.top || []).map((p) => p.id + ":" + p.score) : null,
     st.status === "finished" ? (st.leaderboard || []).map((p) => p.id + ":" + p.score).join() : null]);
@@ -455,6 +476,7 @@ function tileTick() {
 function renderQuestion() {
   const q = st.question, reveal = st.status === "reveal";
   if (reveal && hasLyrics()) return renderKaraoke();
+  if (q.kind === "lyrics" && !reveal) return st.answers_open === false || !q.choices ? renderListen(q) : renderLyricOpen(q);
   if (q.image) return renderImageQuestion(q, reveal);
   answeredKey = "";
   view.innerHTML = reveal
@@ -470,6 +492,60 @@ function renderQuestion() {
         <aside class="answered" id="answered">${answeredHtml()}</aside>
       </div>`;
   if (!reveal) { tick(); timer = setInterval(tick, 250); }
+}
+
+// ---------- Mode « Retrouver les paroles » ----------
+// Pendant l'écoute : les lignes déjà chantées défilent ; la ligne suivante reste un mystère.
+function renderListen(q) {
+  const lines = lyrQ?.qid === st.current_q ? lyrQ.lines : null;
+  view.innerHTML = `
+    <div class="lyr-listen pop">
+      <div class="ask">${askLabel(q.kind)} ${levelTag(q.level)}</div>
+      <div class="karaoke">
+        ${lines?.length
+          ? `<div class="klines" id="klines"><div class="track" id="ktrack">${lines.map((l) => `<div class="kl">${esc(l.text) || "♪"}</div>`).join("")}
+               <div class="kl next">♪ … ? … ♪</div></div></div>`
+          : `<div class="listen"><div class="eq"><i></i><i></i><i></i><i></i></div></div>`}
+      </div>
+      <div class="bottom"><span class="muted">🎧 Écoute bien… la musique va s'arrêter : à vous de trouver la suite !</span></div>
+    </div>`;
+  kIdx = -2;
+  if (lines?.length) { listenTick(); timer = setInterval(listenTick, 120); }
+}
+
+function listenTick() {
+  const box = document.getElementById("klines"), track = document.getElementById("ktrack");
+  if (!box || !track || lyrQ?.qid !== st.current_q) return;
+  let idx = -1;
+  if (now && now.qid === st.current_q) {
+    const pos = (now.progress_ms + (now.is_playing ? Date.now() - now.at : 0)) / 1000 + 0.15;
+    for (let i = 0; i < lyrQ.lines.length && lyrQ.lines[i].t <= pos; i++) idx = i;
+  }
+  if (idx === kIdx) return;
+  kIdx = idx;
+  const rows = track.children;
+  for (let i = 0; i < rows.length - 1; i++) rows[i].className = "kl" + (i < idx ? " past" : i === idx ? " cur" : "");
+  const ref = rows[Math.max(idx, 0)];
+  const y = ref ? ref.offsetTop - box.clientHeight * 0.38 : 0;
+  track.style.transform = `translateY(${-Math.max(0, y)}px)`;
+}
+
+// Musique arrêtée : la ligne à trous, les propositions et le chrono.
+function renderLyricOpen(q) {
+  answeredKey = "";
+  view.innerHTML = `
+    <div class="qa lyr pop">
+      <div>
+        <div class="ask">${askLabel(q.kind)} ${levelTag(q.level)}</div>
+        <div class="prompt lyr-prompt">« ${promptHtml(st.prompt)} »</div>
+        <div class="choices">${q.choices.map((c, i) => `
+          <div class="choice c${i}"><span class="shape">${SHAPES[i]}</span><span>${esc(c)}</span></div>`).join("")}</div>
+        <div class="timer"><div id="bar" style="width:100%"></div></div>
+        <div class="bottom"><span class="muted">Réponds sur ton téléphone !</span></div>
+      </div>
+      <aside class="answered" id="answered">${answeredHtml()}</aside>
+    </div>`;
+  tick(); timer = setInterval(tick, 250);
 }
 
 function renderImageQuestion(q, reveal) {
