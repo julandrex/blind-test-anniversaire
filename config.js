@@ -31,6 +31,10 @@ window.LEVELS = {
   hard: { label: "Difficile", icon: "🔴", color: "#ff4d6d" },
 };
 // Ligne à compléter : chaque « ___ » devient une case vide.
+// Temps limite pour répondre (s) selon le niveau — doit correspondre à private.answer_limit. null = jusqu'à la révélation.
+window.answerLimit = (q) => (q?.level === "easy" ? 10 : null);
+// Durée de la barre de temps : le temps limite, sinon la durée du bonus de rapidité.
+window.timeWindow = (q) => answerLimit(q) || QUIZ_CONFIG.bonusSeconds;
 // Karaoké d'écoute partagé par la base : position de lecture (s) d'après l'horloge du serveur.
 window.listenPos = (s, clockOffset) => s?.listen?.at
   ? (s.listen.pos_ms + Date.now() + clockOffset - new Date(s.listen.at).getTime()) / 1000 : null;

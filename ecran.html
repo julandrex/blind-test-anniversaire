@@ -7,7 +7,7 @@
 <title>Blind Test – Écran</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215c">
+<link rel="stylesheet" href="style.css?v=20261215d">
 <style>
   /* Page à projeter sur la TV : jamais de titre de chanson ni de bonne réponse avant la révélation. */
   html { font-size: clamp(14px, 1.35vw, 26px); }
@@ -184,8 +184,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="config.js?v=20261215c"></script>
-<script src="finale.js?v=20261215c"></script>
+<script src="config.js?v=20261215d"></script>
+<script src="finale.js?v=20261215d"></script>
 <script>
 const SHAPES = ["▲", "◆", "●", "■"];
 const view = document.getElementById("view");
@@ -543,7 +543,7 @@ function renderLyricOpen(q) {
         <div class="choices">${q.choices.map((c, i) => `
           <div class="choice c${i}"><span class="shape">${SHAPES[i]}</span><span>${esc(c)}</span></div>`).join("")}</div>
         <div class="timer"><div id="bar" style="width:100%"></div></div>
-        <div class="bottom"><span class="muted">Réponds sur ton téléphone !</span></div>
+        <div class="bottom"><span class="muted" id="lyrHint">Réponds sur ton téléphone !</span></div>
       </div>
       <aside class="answered" id="answered">${answeredHtml()}</aside>
     </div>`;
@@ -610,7 +610,9 @@ function karaokeTick() {
 function tick() {
   const bar = document.getElementById("bar"); if (!bar || !st.q_started_at) return;
   const secs = (Date.now() + clockOffset - new Date(st.q_started_at).getTime()) / 1000;
-  bar.style.width = Math.max(0, 1 - secs / QUIZ_CONFIG.bonusSeconds) * 100 + "%";
+  bar.style.width = Math.max(0, 1 - secs / timeWindow(st.question)) * 100 + "%";
+  const limit = answerLimit(st.question), hint = document.getElementById("lyrHint");
+  if (hint && limit) hint.textContent = secs >= limit ? "⏱ Temps écoulé !" : `⏱ ${Math.ceil(limit - secs)} s pour répondre sur ton téléphone !`;
 }
 
 function renderFinished() {

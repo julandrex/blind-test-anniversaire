@@ -7,7 +7,7 @@
 <title>Blind Test Anniversaire</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215c">
+<link rel="stylesheet" href="style.css?v=20261215d">
 <style>
   main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -40,8 +40,8 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261215c"></script>
-<script src="finale.js?v=20261215c"></script>
+<script src="config.js?v=20261215d"></script>
+<script src="finale.js?v=20261215d"></script>
 <script>
 const KEY = "blindtest_player";
 const app = document.getElementById("app");
@@ -63,6 +63,7 @@ const ERRORS = {
   GAME_FINISHED: "Le quiz est déjà terminé.",
   TOO_LATE: "Trop tard, la réponse est déjà révélée !",
   NOT_OPEN: "Attends que la musique s'arrête !",
+  TIME_UP: "⏱ Trop tard, le temps est écoulé !",
 };
 const errMsg = (e) => { const m = e?.message || ""; for (const k in ERRORS) if (m.includes(k)) return ERRORS[k]; return "Oups, problème de connexion. Réessaie."; };
 
@@ -253,9 +254,24 @@ function tickTimer(frozen) {
   const bar = document.getElementById("bar"), el = document.getElementById("elapsed");
   if (!bar || !state.q_started_at) return;
   const secs = Math.max(0, (Date.now() + clockOffset - new Date(state.q_started_at).getTime()) / 1000);
-  const left = Math.max(0, 1 - secs / QUIZ_CONFIG.bonusSeconds);
+  const limit = answerLimit(state.question);
+  const left = Math.max(0, 1 - secs / timeWindow(state.question));
   if (frozen) { el.textContent = ""; return; }
   bar.style.width = (left * 100) + "%";
+  if (limit) {
+    // Temps limité (niveau facile) : compte à rebours, puis réponses bloquées.
+    if (secs >= limit) {
+      el.textContent = "";
+      const st = document.getElementById("status");
+      if (st && !sending && !app.querySelector(".choice.picked")) {
+        app.querySelectorAll(".choice").forEach((b) => { b.disabled = true; b.classList.add("dim"); });
+        st.textContent = "⏱ Temps écoulé !";
+      }
+      return;
+    }
+    el.textContent = `⏱ ${Math.ceil(limit - secs)} s · bonus ${Math.round(left * 500)} pts`;
+    return;
+  }
   el.textContent =left > 0 ? `Bonus rapidité : ${Math.round(left * 500)} pts` : "Plus de bonus, mais il est encore temps !";
 }
 

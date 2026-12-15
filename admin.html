@@ -7,7 +7,7 @@
 <title>Blind Test – Animateur</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261215c">
+<link rel="stylesheet" href="style.css?v=20261215d">
 <style>
   main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -104,9 +104,9 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261215c"></script>
-<script src="finale.js?v=20261215c"></script>
-<script src="spotify.js?v=20261215c"></script>
+<script src="config.js?v=20261215d"></script>
+<script src="finale.js?v=20261215d"></script>
+<script src="spotify.js?v=20261215d"></script>
 <script>
 const PIN_KEY = "blindtest_admin_pin";
 const SHAPES = ["▲", "◆", "●", "■"];
@@ -417,8 +417,9 @@ function updateCounts() {
 function tick() {
   lyrTick();
   const el = $("elapsed"); if (!el || !st.q_started_at) return;
-  const secs = Math.floor((Date.now() + clockOffset - new Date(st.q_started_at).getTime()) / 1000);
-  el.textContent = `⏱ ${Math.max(0, secs)} s`;
+  const secs = Math.max(0, Math.floor((Date.now() + clockOffset - new Date(st.q_started_at).getTime()) / 1000));
+  const limit = st.status === "question" ? answerLimit(st.question) : null;
+  el.textContent = !limit ? `⏱ ${secs} s` : secs >= limit ? `⏱ temps écoulé (${limit} s) : tu peux révéler` : `⏱ ${secs} / ${limit} s`;
 }
 
 // Raccourcis clavier : R = révéler, N = suivante
