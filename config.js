@@ -69,11 +69,25 @@ window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 })();
 
 // Rafraîchit `refresh` à chaque changement de la partie (temps réel) + filet de sécurité par polling.
+// Une seule demande à la fois par page : si le serveur est lent, on attend la réponse avant de redemander
+// (sinon les demandes s'empilent et le serveur s'écroule), et on espace les demandes tant qu'il peine.
 window.watchGame = (refresh, pollMs) => {
-  quizDb.channel("game").on("postgres_changes", { event: "*", schema: "public", table: "game" }, () => refresh()).subscribe();
-  setInterval(refresh, pollMs);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-  refresh();
+  let busy = false, again = false, slow = 0, timer = null;
+  const run = async () => {
+    clearTimeout(timer);
+    if (busy) { again = true; return; }
+    busy = true;
+    const t0 = Date.now();
+    try { await refresh(); } catch {}
+    const took = Date.now() - t0;
+    slow = took > 3000 ? Math.min(slow + 1, 4) : Math.max(slow - 1, 0);
+    busy = false;
+    if (again) { again = false; timer = setTimeout(run, 300); return; }
+    timer = setTimeout(run, pollMs * (1 + slow) + Math.random() * 500);
+  };
+  quizDb.channel("game").on("postgres_changes", { event: "*", schema: "public", table: "game" }, () => run()).subscribe();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); });
+  run();
 };
 
 // Avatars : petite pastille (photo si le joueur en a mis une, sinon initiale).
